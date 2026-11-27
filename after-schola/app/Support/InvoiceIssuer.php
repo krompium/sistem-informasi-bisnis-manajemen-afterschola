@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\PaymentSetting;
 use App\Models\Program;
 use App\Models\Registration;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Menerbitkan invoice unpaid untuk sebuah registrasi (BR-06): nominal = harga program saat terbit (snapshot),
@@ -16,6 +17,12 @@ class InvoiceIssuer
 {
     public function issue(Registration $registration, Program $program): Invoice
     {
+        if ($registration->invoices()->where('status', 'unpaid')->exists()) {
+            throw ValidationException::withMessages([
+                'invoice' => ['Pendaftaran ini sudah memiliki invoice aktif yang belum lunas.'],
+            ]);
+        }
+
         return Invoice::create([
             'registration_id' => $registration->id,
             'number' => Invoice::nextNumber($registration->branch?->code),

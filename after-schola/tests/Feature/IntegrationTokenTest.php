@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -110,5 +111,41 @@ class IntegrationTokenTest extends TestCase
         $this->deleteJson("/api/integration-tokens/{$integration->id}")->assertNoContent();
         $this->assertNull(PersonalAccessToken::find($integration->id));
         $this->assertNotNull(PersonalAccessToken::find($web->id));
+    }
+
+    public function test_branch_scoped_manager_cannot_view_create_or_revoke_tokens_outside_own_branch(): void
+    {
+        $bdg = Branch::create(['name' => 'Cabang Bandung', 'code' => 'BDG', 'is_active' => true]);
+        $jkt = Branch::create(['name' => 'Cabang Jakarta', 'code' => 'JKT', 'is_active' => true]);
+
+        $managerBdg = $this->makeUser('management');
+        $managerBdg->update(['branch_scope' => 'assigned']);
+        $managerBdg->branches()->sync([$bdg->id]);
+
+        $financeBdg = $this->makeUser('finance');
+        $financeBdg->update(['branch_scope' => 'assigned']);
+        $financeBdg->branches()->sync([$bdg->id]);
+
+        $financeJkt = $this->makeUser('finance');
+        $financeJkt->update(['branch_scope' => 'assigned']);
+        $financeJkt->branches()->sync([$jkt->id]);
+
+        $ownToken = $financeBdg->createToken('integration:BDG', ['finance:read'])->accessToken;
+        $otherToken = $financeJkt->createToken('integration:JKT', ['finance:read'])->accessToken;
+
+        Sanctum::actingAs($managerBdg);
+
+        $this->getJson('/api/integration-tokens')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $ownToken->id)
+            ->assertJsonCount(1, 'service_accounts')
+            ->assertJsonPath('service_accounts.0.id', $financeBdg->id);
+
+        $this->postJson('/api/integration-tokens', $this->payload(['user_id' => $financeJkt->id, 'name' => '']))->assertNotFound();
+        $this->deleteJson("/api/integration-tokens/{$otherToken->id}")->assertNotFound();
+        $this->assertNotNull(PersonalAccessToken::find($otherToken->id));
+
+        $this->postJson('/api/integration-tokens', $this->payload(['user_id' => $financeBdg->id]))->assertCreated();
+        $this->deleteJson("/api/integration-tokens/{$ownToken->id}")->assertNoContent();
     }
 }

@@ -15,6 +15,11 @@ export const useAuthStore = defineStore('auth', {
     isTrainer: (state) => (state.user?.roles ?? []).includes('trainer'),
 	isDeveloper: (state) => (state.user?.roles ?? []).includes('developer'),
     isParent: (state) => (state.user?.roles ?? []).includes('parent'),
+    isFinance: (state) => (state.user?.roles ?? []).includes('finance'),
+    canAccessManagement: (state) => {
+      const roles = state.user?.roles ?? []
+      return roles.includes('management') || roles.includes('finance')
+    },
     // Scope 'all' = pusat (lintas cabang); selain itu hanya cabang di user.branches.
     hasAllBranches: (state) => state.user?.branch_scope === 'all',
     permissions: (state) => state.user?.permissions ?? [],
@@ -24,6 +29,7 @@ export const useAuthStore = defineStore('auth', {
     // Dashboard tujuan sesuai peran. Management diprioritaskan bila punya dua peran.
     homeRoute() {
       if (this.isManagement) return '/management'
+      if (this.isFinance) return '/management/invoice'
       if (this.isDeveloper) return '/developer'
       return this.isParent ? '/portal' : '/trainer'
     },

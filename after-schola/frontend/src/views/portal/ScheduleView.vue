@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import api from '@/lib/api'
+import { downloadSessionIcs } from '@/lib/calendarIcs'
 import { formatDate } from '@/lib/format'
 import { errMsg } from './portalCommon'
 
@@ -12,6 +13,33 @@ const classes = ref([])
 
 const MODE = { onsite: 'Tatap muka', online: 'Online' }
 const ROLE = { utama: 'Trainer utama', asisten: 'Asisten' }
+
+function countdownLabel(dateStr) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const target = new Date(dateStr + 'T00:00:00')
+  const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24))
+  if (diffDays === 0) return 'Hari ini'
+  if (diffDays === 1) return 'Besok'
+  if (diffDays > 1 && diffDays <= 14) return diffDays + ' hari lagi'
+  return ''
+}
+
+function saveSessionToCalendar(cls, session) {
+  downloadSessionIcs({
+    id: session.id,
+    studentName: cls.student_name,
+    className: cls.class.name,
+    programName: cls.class.program,
+    branchName: cls.class.branch,
+    meetingNo: session.meeting_no,
+    date: session.date,
+    startTime: session.start_time,
+    endTime: session.end_time,
+    mode: session.mode,
+    trainer: session.trainer,
+  })
+}
 
 async function load() {
   try {
@@ -55,13 +83,31 @@ onMounted(load)
         <p v-if="!c.sessions.length" class="font-body-md text-body-md text-on-surface-variant">Belum ada pertemuan terjadwal.</p>
         <div v-else class="flex flex-col gap-space-xs">
           <div v-for="s in c.sessions" :key="s.id" class="flex flex-wrap items-center justify-between gap-space-sm rounded-xl bg-surface-container-low px-space-md py-space-sm">
-            <div class="flex flex-col">
-              <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ formatDate(s.date) }}</span>
+            <div class="flex flex-col gap-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ formatDate(s.date) }}</span>
+                <span
+                  v-if="countdownLabel(s.date)"
+                  class="rounded-full bg-primary-fixed px-2 py-0.5 text-[11px] font-semibold text-primary"
+                >
+                  {{ countdownLabel(s.date) }}
+                </span>
+              </div>
               <span class="font-body-sm text-body-sm text-on-surface-variant">
                 Pertemuan {{ s.meeting_no }} • {{ s.start_time }}–{{ s.end_time }} • {{ MODE[s.mode] || s.mode }}
               </span>
             </div>
-            <span v-if="s.trainer" class="font-body-sm text-body-sm text-on-surface-variant">{{ s.trainer }}</span>
+            <div class="flex flex-wrap items-center gap-space-xs">
+              <span v-if="s.trainer" class="font-body-sm text-body-sm text-on-surface-variant">{{ s.trainer }}</span>
+              <button
+                type="button"
+                class="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-outline-variant bg-white px-3 py-1.5 font-label-md text-label-md font-semibold text-on-surface hover:bg-surface-container"
+                @click="saveSessionToCalendar(c, s)"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_add_on</span>
+                <span>Simpan .ics</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>

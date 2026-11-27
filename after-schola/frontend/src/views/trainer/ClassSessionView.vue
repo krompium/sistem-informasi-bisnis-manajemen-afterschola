@@ -2,10 +2,12 @@
 // Absensi sesi kelas reguler (Modul 7a, TRN-06) — centang hadir, simpan, kunci sesi.
 // Check-in trainer (Modul 7b, TRN-07): status + foto (onsite) / screenshot (online) + GPS (onsite), satu kali per sesi.
 // Mobile-first: baris besar, tombol aksi menempel di bawah.
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
+import { confirmDialog, toast } from '@/lib/feedback'
+import { compressImage, formatFileSize } from '@/lib/imageCompress'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -18,7 +20,6 @@ const session = ref(null)
 const roster = ref([]) // {student_id, name, is_present, note, noteOpen}
 const saving = ref(false)
 const locking = ref(false)
-const toast = reactive({ show: false, message: '', ok: true })
 
 const isLocked = computed(() => !!session.value?.is_locked)
 
@@ -28,6 +29,7 @@ const isOnsite = computed(() => session.value?.mode !== 'online')
 const myCheckIn = ref(null)
 const checkin = reactive({ status: 'hadir', note: '', latitude: null, longitude: null })
 const photo = ref(null)
+const photoPreview = ref('')
 const checkinBusy = ref(false)
 const checkinError = ref('')
 const gpsBusy = ref(false)
@@ -43,8 +45,8 @@ const presentCount = computed(() => roster.value.filter((r) => r.is_present).len
 const dateLabel = computed(() => (session.value ? new Date(`${session.value.date}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''))
 
 function showToast(message, ok = true) {
-  Object.assign(toast, { show: true, message, ok })
-  setTimeout(() => (toast.show = false), 2500)
+  if (ok) toast.success(message)
+  else toast.error(message)
 }
 
 const applyRoster = (rows) => {
@@ -66,16 +68,28 @@ async function load() {
   }
 }
 
-function onPhoto(event) {
-  const file = event.target.files?.[0] ?? null
+async function onPhoto(event) {
+  const raw = event.target.files?.[0] ?? null
   checkinError.value = ''
-  if (file && file.size > 5 * 1024 * 1024) {
+  if (photoPreview.value) {
+    URL.revokeObjectURL(photoPreview.value)
+    photoPreview.value = ''
+  }
+  if (!raw) {
+    photo.value = null
+    return
+  }
+  const ready = await compressImage(raw)
+  if (ready.size > 5 * 1024 * 1024) {
     checkinError.value = 'Ukuran berkas maksimal 5 MB.'
     event.target.value = ''
     photo.value = null
     return
   }
-  photo.value = file
+  photo.value = ready
+  if (typeof URL?.createObjectURL === 'function') {
+    photoPreview.value = URL.createObjectURL(ready)
+  }
 }
 
 function getLocation() {
@@ -139,7 +153,11 @@ async function save() {
 }
 
 async function lock() {
-  if (!window.confirm('Kunci sesi ini? Setelah dikunci, absensi tidak bisa diubah dan hanya koordinator yang dapat membukanya.')) return
+  const ok = await confirmDialog(
+    'Setelah dikunci, absensi tidak bisa diubah dan hanya koordinator yang dapat membukanya.',
+    { title: 'Kunci sesi ini?', confirmText: 'Ya, kunci sesi' },
+  )
+  if (!ok) return
   locking.value = true
   try {
     // Simpan dulu supaya centang terakhir tidak hilang, lalu kunci.
@@ -153,6 +171,10 @@ async function lock() {
     locking.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value)
+})
 
 onMounted(load)
 </script>
@@ -189,7 +211,7 @@ onMounted(load)
             <span class="material-symbols-outlined text-[18px]">error</span>{{ checkinError }}
           </div>
 
-          <div class="grid grid-cols-3 gap-space-xs">
+          <div class="grid grid-cols-1 gap-space-xs min-[380px]:grid-cols-3">
             <label v-for="st in statuses" :key="st.value" :class="['flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border px-2 text-center font-label-md text-label-md', checkin.status === st.value ? 'border-primary-container bg-primary-container/10 text-primary' : 'border-outline-variant text-on-surface']">
               <input v-model="checkin.status" type="radio" name="status" :value="st.value" class="sr-only" />{{ st.label }}
             </label>
@@ -198,6 +220,10 @@ onMounted(load)
           <label v-if="needsProof" class="flex flex-col gap-1">
             <span class="font-label-md text-label-md font-semibold text-on-surface-variant">{{ isOnsite ? 'Foto kehadiran' : 'Screenshot kelas online' }} (JPG/PNG, maks. 5 MB)</span>
             <input type="file" accept="image/jpeg,image/png" :capture="isOnsite ? 'environment' : undefined" required class="font-body-md text-body-md" @change="onPhoto" />
+            <div v-if="photoPreview" class="mt-1 flex items-center gap-space-sm rounded-xl bg-surface-container-low p-space-xs">
+              <img :src="photoPreview" alt="Pratinjau foto check-in" class="h-14 w-14 rounded-lg object-cover" />
+              <span class="font-body-sm text-body-sm text-on-surface-variant">Siap dikirim ({{ formatFileSize(photo?.size) }})</span>
+            </div>
           </label>
 
           <div v-if="isOnsite" class="flex flex-col gap-1">
@@ -238,10 +264,16 @@ onMounted(load)
           <label :class="['flex min-h-[56px] items-center gap-space-md px-space-md py-space-xs', isLocked ? '' : 'cursor-pointer']">
             <input v-model="r.is_present" type="checkbox" :disabled="isLocked" class="h-6 w-6 shrink-0" />
             <span class="flex-1 font-body-lg text-body-lg text-on-surface">{{ r.name }}</span>
+            <span
+              class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              :class="r.is_present ? 'bg-emerald-100 text-emerald-800' : 'bg-surface-container text-on-surface-variant'"
+            >
+              {{ r.is_present ? 'Hadir' : 'Absen' }}
+            </span>
             <button
               v-if="!isLocked || r.note"
               type="button"
-              class="rounded-lg p-2 text-on-surface-variant"
+              class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-low"
               :title="r.noteOpen ? 'Tutup catatan' : 'Tambah catatan'"
               @click.prevent="r.noteOpen = !r.noteOpen"
             >
@@ -268,9 +300,5 @@ onMounted(load)
         </button>
       </div>
     </template>
-
-    <div v-if="toast.show" :class="['fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-xl px-space-md py-space-sm font-body-md text-body-md shadow-lg', toast.ok ? 'bg-inverse-surface text-inverse-on-surface' : 'bg-error text-on-error']">
-      {{ toast.message }}
-    </div>
   </div>
 </template>

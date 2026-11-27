@@ -55,14 +55,18 @@ class RegistrationController extends Controller
         }
 
         $invoice = DB::transaction(function () use ($registration, $program, $request, $issuer) {
-            $registration->update([
+            // Lock registration row so concurrent approvals cannot issue duplicate unpaid invoices (BR-06).
+            $locked = Registration::lockForUpdate()->findOrFail($registration->id);
+            $this->ensureWaiting($locked);
+
+            $locked->update([
                 'status' => 'terverifikasi',
                 'revision_note' => null,
                 'verified_by' => $request->user()->id,
                 'verified_at' => now(),
             ]);
 
-            return $issuer->issue($registration, $program);
+            return $issuer->issue($locked, $program);
         });
 
         $amount = 'Rp '.number_format((float) $invoice->amount, 0, ',', '.');

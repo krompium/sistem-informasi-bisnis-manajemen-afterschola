@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 import api from '@/lib/api'
 import { usePolling } from '@/lib/usePolling'
+import { toast } from '@/lib/feedback'
 
 const loading = ref(true)
 const errorMessage = ref('')
@@ -11,8 +12,6 @@ const dashboard = ref({
   totals: { schools: 0, students: 0, trainers: 0 },
   today: { sessions: 0, trainers_not_checked_in: [] },
 })
-
-const toast = ref({ show: false, message: '' })
 
 const totals = computed(() => dashboard.value.totals ?? { schools: 0, students: 0, trainers: 0 })
 const today = computed(
@@ -39,9 +38,8 @@ function initials(name) {
 }
 
 function remindTrainer(name) {
-  // Pengiriman WhatsApp nyata belum tersedia; tampilkan konfirmasi lokal.
-  toast.value = { show: true, message: `Pengingat untuk ${name} disiapkan (WhatsApp segera aktif).` }
-  setTimeout(() => (toast.value.show = false), 4000)
+  // Local reminder notice via global feedback toast (no external WA integration).
+  toast.success(`Catatan tindak lanjut untuk ${name} disiapkan. Hubungi trainer lewat kontak internal.`)
 }
 
 async function loadDashboard(silent = false) {
@@ -61,21 +59,12 @@ async function loadDashboard(silent = false) {
 }
 
 onMounted(() => loadDashboard())
-// Live monitoring: perbarui otomatis tiap detik.
-usePolling(() => loadDashboard(true), 1000)
+// Poll every 30s to keep monitoring fresh without overloading the backend.
+usePolling(() => loadDashboard(true), 30000)
 </script>
 
 <template>
   <div class="flex w-full flex-col pb-space-3xl">
-    <!-- Toast -->
-    <div
-      class="fixed bottom-6 right-6 z-50 flex items-center gap-space-sm rounded-xl bg-[#0B2A5B] px-space-md py-space-sm text-on-primary shadow-xl transition-all duration-300"
-      :class="toast.show ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-4 opacity-0'"
-    >
-      <span class="material-symbols-outlined text-emerald-400">check_circle</span>
-      <span class="font-body-md text-body-md font-medium">{{ toast.message }}</span>
-    </div>
-
     <!-- Header + aksi cepat -->
     <div class="flex flex-col justify-between gap-space-md py-space-xl lg:flex-row lg:items-center">
       <div class="flex max-w-2xl flex-col gap-space-2xs">

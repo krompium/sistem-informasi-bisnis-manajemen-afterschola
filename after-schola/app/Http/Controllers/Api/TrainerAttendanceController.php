@@ -7,6 +7,7 @@ use App\Http\Resources\TrainerAttendanceResource;
 use App\Models\ClassSession;
 use App\Models\TrainerAttendance;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class TrainerAttendanceController extends Controller
 {
@@ -22,9 +23,10 @@ class TrainerAttendanceController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'in:hadir,terlambat,tidak_hadir'],
-            'photo' => [$isOnsite ? 'required' : 'nullable', 'image', 'max:5120'],
-            'latitude' => [$isOnsite ? 'required' : 'nullable', 'numeric', 'between:-90,90'],
-            'longitude' => [$isOnsite ? 'required' : 'nullable', 'numeric', 'between:-180,180'],
+            // Enforce safe upload MIME whitelist (PRD 5.3) and reject GPS on online sessions (BR-15).
+            'photo' => [$isOnsite ? 'required' : 'nullable', 'file', 'mimes:jpeg,jpg,png', 'max:5120'],
+            'latitude' => $isOnsite ? ['required', 'numeric', 'between:-90,90'] : ['prohibited'],
+            'longitude' => $isOnsite ? ['required', 'numeric', 'between:-180,180'] : ['prohibited'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -38,7 +40,8 @@ class TrainerAttendanceController extends Controller
 
         // Simpan foto/screenshot baru bila diupload (jangan hapus yang lama tanpa alasan).
         if ($request->hasFile('photo')) {
-            $attributes['photo_path'] = $request->file('photo')->store('trainer-attendances', 'public');
+            $photo = $request->file('photo');
+            $attributes['photo_path'] = $photo->storeAs('trainer-attendances', Str::uuid().'.'.$photo->extension(), 'public');
         }
 
         $attendance = TrainerAttendance::updateOrCreate(

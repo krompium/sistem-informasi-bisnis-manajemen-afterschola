@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
+import { toast } from '@/lib/feedback'
 import { formatDateShort, unwrap } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 
@@ -11,6 +12,14 @@ const auth = useAuthStore()
 const canWrite = computed(() => auth.isTrainer && !auth.isManagement)
 
 const inputCls = 'w-full rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface'
+
+const QUICK_TAGS = [
+  'Fokus sangat baik selama sesi.',
+  'Aktif bertanya dan antusias berdiskusi.',
+  'Berhasil menyelesaikan latihan mandiri.',
+  'Kerja sama tim sangat baik.',
+  'Perlu latihan tambahan di rumah.',
+]
 
 const classes = ref([])
 const roster = ref([])
@@ -86,6 +95,7 @@ async function submit() {
     await api.post('/progress-notes', form.value)
     form.value.note = ''
     notice.value = 'Catatan tersimpan.'
+    toast.success('Catatan progres tersimpan.')
     await loadNotes()
   } catch (err) {
     formError.value = apiErrorMessage(err, 'Gagal menyimpan catatan.')
@@ -98,6 +108,12 @@ function startEdit(n) {
   editingId.value = n.id
   editText.value = n.note
   formError.value = ''
+}
+
+function appendQuickTag(tag) {
+  const current = form.value.note.trim()
+  if (current.includes(tag)) return
+  form.value.note = current ? current + ' ' + tag : tag
 }
 
 async function saveEdit(n) {
@@ -173,13 +189,27 @@ onMounted(async () => {
           <option v-for="e in roster" :key="e.id" :value="e.student.id">{{ e.student.name }}</option>
         </select>
       </label>
+      <div class="flex flex-col gap-1.5">
+        <span class="font-label-sm text-label-sm font-semibold text-on-surface-variant">Tag observasi cepat (ketuk untuk menambah)</span>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="tag in QUICK_TAGS"
+            :key="tag"
+            type="button"
+            class="min-h-[36px] rounded-full border border-primary/25 bg-primary-fixed/40 px-3 py-1 font-label-sm text-label-sm font-medium text-primary hover:bg-primary-fixed"
+            @click="appendQuickTag(tag)"
+          >
+            + {{ tag }}
+          </button>
+        </div>
+      </div>
       <label class="block">
         <span class="font-label-md text-label-md text-on-surface-variant">Catatan</span>
         <textarea v-model="form.note" required rows="3" maxlength="2000" :class="inputCls" />
       </label>
       <p v-if="formError" class="text-error">{{ formError }}</p>
       <p v-if="notice" class="text-primary">{{ notice }}</p>
-      <button type="submit" :disabled="saving" class="w-full rounded-lg bg-primary px-space-md py-2.5 font-label-md text-label-md text-on-primary disabled:opacity-60 sm:w-auto">
+      <button type="submit" :disabled="saving" class="min-h-[44px] w-full rounded-lg bg-primary px-space-md py-2.5 font-label-md text-label-md text-on-primary disabled:opacity-60 sm:w-auto">
         {{ saving ? 'Menyimpan…' : 'Simpan catatan' }}
       </button>
     </form>

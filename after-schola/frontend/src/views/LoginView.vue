@@ -40,6 +40,8 @@ async function handleSubmit() {
       errorMessage.value = errors.email?.[0] || res.data?.message || 'Email atau kata sandi salah.'
     } else if (res?.status === 401) {
       errorMessage.value = 'Email atau kata sandi salah.'
+    } else if (res?.status === 429) {
+      errorMessage.value = 'Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.'
     } else {
       errorMessage.value = 'Tidak dapat terhubung ke server. Coba lagi.'
     }
@@ -205,12 +207,12 @@ async function handleSubmit() {
               />
               <span>Ingat saya</span>
             </label>
-            <a
-              href="#"
+            <RouterLink
+              :to="{ name: 'public.forgot-password' }"
               class="font-label-sm font-semibold text-blue-600 transition-colors hover:text-blue-700"
-              @click.prevent
-              >Lupa Password?</a
             >
+              Lupa Password?
+            </RouterLink>
           </div>
 
           <!-- Submit -->
@@ -230,7 +232,7 @@ async function handleSubmit() {
           </button>
 
           <p class="pt-2 text-center font-body-sm text-xs text-slate-400">
-            Sistem mendeteksi peran akun secara otomatis (Trainer / Management)
+            Sistem mendeteksi peran akun secara otomatis (Orang Tua / Trainer / Management / Keuangan / Developer)
           </p>
         </form>
       </div>

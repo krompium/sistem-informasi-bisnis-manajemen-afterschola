@@ -72,9 +72,10 @@ class AuthController extends Controller
     {
         $request->validate(['email' => ['required', 'email']]);
 
-        $status = Password::sendResetLink($request->only('email'));
+        Password::sendResetLink($request->only('email'));
 
-        return response()->json(['message' => __($status)], $status === Password::ResetLinkSent ? 200 : 422);
+        // Return the same response whether the email exists or not to prevent account enumeration.
+        return response()->json(['message' => 'Jika email terdaftar, tautan atur ulang password telah dikirim.']);
     }
 
     /**
@@ -97,6 +98,10 @@ class AuthController extends Controller
             }
         );
 
-        return response()->json(['message' => __($status)], $status === Password::PasswordReset ? 200 : 422);
+        if ($status !== Password::PasswordReset) {
+            throw ValidationException::withMessages(['email' => [__($status)]]);
+        }
+
+        return response()->json(['message' => __($status)]);
     }
 }

@@ -10,6 +10,17 @@ class StoreIntegrationTokenRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        $actor = $this->user();
+        $targetId = $this->input('user_id');
+
+        // Enforce branch isolation before validation so foreign-branch accounts return 404 (PRD 9).
+        if ($actor && ! $actor->hasAllBranches() && is_numeric($targetId)) {
+            $target = User::find((int) $targetId);
+            if ($target && ! User::visibleTo($actor)->whereKey($target->id)->exists()) {
+                abort(404);
+            }
+        }
+
         return true;
     }
 
@@ -17,7 +28,7 @@ class StoreIntegrationTokenRequest extends FormRequest
     {
         return [
             'user_id' => ['required', 'integer', function (string $attribute, mixed $value, \Closure $fail) {
-                if (! User::role('finance')->where('is_active', true)->whereKey($value)->exists()) {
+                if (! User::visibleTo($this->user())->role('finance')->where('is_active', true)->whereKey($value)->exists()) {
                     $fail('Akun layanan harus berupa user Keuangan yang aktif.');
                 }
             }],

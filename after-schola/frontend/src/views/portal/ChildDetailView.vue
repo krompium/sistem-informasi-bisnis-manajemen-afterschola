@@ -3,8 +3,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '@/lib/api'
+import { toast } from '@/lib/feedback'
 import { formatRupiah, formatStamp } from '@/lib/format'
-import { errMsg, inputCls, labelCls, toneOf } from './portalCommon'
+import JourneyStepper from './JourneyStepper.vue'
+import { errMsg, inputCls, labelCls, scoreBadge, toneOf } from './portalCommon'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +32,15 @@ const attended = computed(() => child.value?.evaluation?.attendance === 'hadir')
 const canDecide = computed(
   () => attended.value && (!child.value.registration || ['draft', 'perlu_revisi'].includes(child.value.registration.status)),
 )
+const trialAveragePct = computed(() => {
+  const scores = child.value?.evaluation?.scores
+  if (!scores) return null
+  const vals = SCORE_LABELS.map(([k]) => Number(scores[k])).filter((n) => !Number.isNaN(n) && n > 0)
+  if (!vals.length) return null
+  return Math.round((vals.reduce((a, b) => a + b, 0) / (vals.length * 5)) * 100)
+})
+const trialBadge = computed(() => scoreBadge(trialAveragePct.value))
+const scoreBarWidth = (val) => Math.min(100, Math.max(0, ((Number(val) || 0) / 5) * 100)) + '%'
 
 async function load() {
   loading.value = true
@@ -70,6 +81,7 @@ async function decide(decision) {
     child.value = data.data
     declining.value = false
     reason.value = ''
+    toast.success(decision === 'lanjut' ? 'Keputusan tersimpan! Silakan lengkapi pendaftaran.' : 'Keputusan tersimpan.')
   } catch (err) {
     actionError.value = errMsg(err, 'Gagal menyimpan keputusan.')
   } finally {
@@ -100,8 +112,18 @@ onMounted(load)
         <span :class="['rounded-full px-3 py-1 font-label-sm text-label-sm font-semibold', toneOf(child.stage)]">{{ child.stage_label }}</span>
       </div>
 
+      <div class="mb-space-md">
+        <JourneyStepper :stage="child.stage" />
+      </div>
+
       <section class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
-        <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Hasil trial</h2>
+        <div class="flex flex-wrap items-center justify-between gap-space-xs">
+          <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Hasil trial</h2>
+          <span v-if="attended && trialAveragePct !== null" :class="['inline-flex items-center gap-1 rounded-full px-3 py-1 font-label-sm text-label-sm font-semibold', trialBadge.cls]">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ trialBadge.icon }}</span>
+            <span>{{ trialBadge.label }} ({{ trialAveragePct }}%)</span>
+          </span>
+        </div>
 
         <p v-if="!child.evaluation" class="font-body-md text-body-md text-on-surface-variant">
           Trial dijadwalkan <b>{{ formatStamp(child.trial_starts_at) }}</b>. Hasil akan muncul di sini setelah trial dievaluasi pengajar.
@@ -111,9 +133,14 @@ onMounted(load)
         </p>
         <template v-else>
           <div class="grid gap-space-xs sm:grid-cols-2">
-            <div v-for="[key, label] in SCORE_LABELS" :key="key" class="flex items-center justify-between rounded-xl bg-surface-container-low px-space-md py-space-sm">
-              <span class="font-label-lg text-label-lg text-on-surface">{{ label }}</span>
-              <b class="font-label-lg text-label-lg text-on-surface">{{ child.evaluation.scores[key] ?? '-' }} / 5</b>
+            <div v-for="[key, label] in SCORE_LABELS" :key="key" class="flex flex-col gap-1.5 rounded-xl bg-surface-container-low px-space-md py-space-sm">
+              <div class="flex items-center justify-between">
+                <span class="font-label-lg text-label-lg text-on-surface">{{ label }}</span>
+                <b class="font-label-lg text-label-lg text-primary">{{ child.evaluation.scores[key] ?? '-' }} / 5</b>
+              </div>
+              <div class="h-2 w-full overflow-hidden rounded-full bg-surface-container-high">
+                <div class="h-full rounded-full bg-primary-container transition-all duration-500" :style="{ width: scoreBarWidth(child.evaluation.scores[key]) }"></div>
+              </div>
             </div>
           </div>
           <div v-if="child.evaluation.strengths" class="flex flex-col gap-1">

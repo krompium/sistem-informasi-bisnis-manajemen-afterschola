@@ -1,7 +1,9 @@
 <script setup>
 // Tagihan (ORT-08, ORT-09): invoice anak, instruksi pembayaran, unggah bukti transfer, status pembayaran, kuitansi.
-import { onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
+import { toast } from '@/lib/feedback'
+import { compressImage, formatFileSize } from '@/lib/imageCompress'
 import { formatDateShort, formatRupiah } from '@/lib/format'
 import { errMsg, inputCls, labelCls } from './portalCommon'
 
@@ -12,6 +14,7 @@ const info = ref({ instructions: null, bank_account: null })
 const uploading = ref(null)
 const rowError = reactive({})
 const files = reactive({})
+const previews = reactive({})
 
 const STATUS = {
   unpaid: { label: 'Belum dibayar', cls: 'bg-error-container text-on-error-container' },
@@ -40,6 +43,40 @@ async function load() {
 
 const latestPayment = (inv) => inv.payments?.[inv.payments.length - 1]
 
+async function onFileSelect(invId, event) {
+  const raw = event.target.files?.[0] ?? null
+  rowError[invId] = ''
+  if (previews[invId]) {
+    URL.revokeObjectURL(previews[invId])
+    delete previews[invId]
+  }
+  if (!raw) {
+    delete files[invId]
+    return
+  }
+  const ready = await compressImage(raw)
+  if (ready.size > 5 * 1024 * 1024) {
+    rowError[invId] = 'Ukuran foto masih melebihi 5 MB. Pilih foto dengan resolusi lebih kecil.'
+    event.target.value = ''
+    delete files[invId]
+    return
+  }
+  files[invId] = ready
+  if (typeof URL?.createObjectURL === 'function') {
+    previews[invId] = URL.createObjectURL(ready)
+  }
+}
+
+async function copyBankAccount() {
+  if (!info.value.bank_account || !navigator.clipboard) return
+  try {
+    await navigator.clipboard.writeText(info.value.bank_account)
+    toast.success('Nomor rekening disalin ke clipboard.')
+  } catch {
+    toast.error('Gagal menyalin otomatis. Silakan salin manual.')
+  }
+}
+
 async function upload(inv) {
   const file = files[inv.id]
   rowError[inv.id] = ''
@@ -53,6 +90,11 @@ async function upload(inv) {
     body.append('proof', file)
     await api.post(`/parent/invoices/${inv.id}/payments`, body)
     delete files[inv.id]
+    if (previews[inv.id]) {
+      URL.revokeObjectURL(previews[inv.id])
+      delete previews[inv.id]
+    }
+    toast.success('Bukti pembayaran terkirim! Menunggu konfirmasi Keuangan.')
     await load()
   } catch (err) {
     rowError[inv.id] = errMsg(err, 'Gagal mengunggah bukti.')
@@ -77,6 +119,10 @@ async function downloadReceipt(inv) {
   }
 }
 
+onBeforeUnmount(() => {
+  Object.values(previews).forEach((url) => URL.revokeObjectURL(url))
+})
+
 onMounted(load)
 </script>
 
@@ -93,7 +139,17 @@ onMounted(load)
     <template v-else>
       <div v-if="info.instructions || info.bank_account" class="mb-space-md flex flex-col gap-1 rounded-2xl bg-secondary-container px-space-lg py-space-md text-on-secondary-container">
         <span class="font-label-lg text-label-lg font-semibold">Cara pembayaran</span>
-        <p v-if="info.bank_account" class="font-body-md text-body-md">Rekening tujuan: <b>{{ info.bank_account }}</b></p>
+        <div v-if="info.bank_account" class="flex flex-wrap items-center justify-between gap-space-xs">
+          <p class="font-body-md text-body-md">Rekening tujuan: <b>{{ info.bank_account }}</b></p>
+          <button
+            type="button"
+            class="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-white/80 px-3 py-1.5 font-label-md text-label-md font-semibold text-on-secondary-container hover:bg-white"
+            @click="copyBankAccount"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+            <span>Salin</span>
+          </button>
+        </div>
         <p v-if="info.instructions" class="whitespace-pre-line font-body-md text-body-md">{{ info.instructions }}</p>
       </div>
 
@@ -125,16 +181,22 @@ onMounted(load)
 
           <form v-if="inv.can_pay" class="flex flex-col gap-space-xs" @submit.prevent="upload(inv)">
             <label :class="labelCls" :for="`proof-${inv.id}`">Unggah bukti transfer (JPG atau PNG, maks. 5 MB)</label>
-            <input :id="`proof-${inv.id}`" type="file" accept="image/png,image/jpeg" :class="inputCls" @change="files[inv.id] = $event.target.files[0]" />
+            <input :id="'proof-' + inv.id" type="file" accept="image/png,image/jpeg" :class="inputCls" @change="onFileSelect(inv.id, $event)" />
+            <div v-if="previews[inv.id]" class="flex items-center gap-space-sm rounded-xl bg-surface-container-low p-space-xs">
+              <img :src="previews[inv.id]" alt="Pratinjau bukti transfer" class="h-16 w-16 rounded-lg object-cover" />
+              <span class="font-body-sm text-body-sm text-on-surface-variant">
+                Siap diunggah ({{ formatFileSize(files[inv.id]?.size) }})
+              </span>
+            </div>
             <div>
-              <button type="submit" :disabled="uploading === inv.id" class="rounded-xl bg-primary-container px-space-md py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 disabled:opacity-60">
+              <button type="submit" :disabled="uploading === inv.id" class="min-h-[44px] rounded-xl bg-primary-container px-space-md py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 disabled:opacity-60">
                 {{ uploading === inv.id ? 'Mengunggah…' : 'Kirim bukti pembayaran' }}
               </button>
             </div>
           </form>
 
           <div v-if="inv.receipt_available">
-            <button class="rounded-xl border border-outline-variant px-space-md py-2.5 font-label-lg text-label-lg text-on-surface transition-all hover:bg-surface-container-low" @click="downloadReceipt(inv)">
+            <button class="min-h-[44px] rounded-xl border border-outline-variant px-space-md py-2.5 font-label-lg text-label-lg text-on-surface transition-all hover:bg-surface-container-low" @click="downloadReceipt(inv)">
               Unduh kuitansi
             </button>
           </div>

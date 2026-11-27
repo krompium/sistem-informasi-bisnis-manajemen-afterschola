@@ -67,23 +67,23 @@ Rincian fitur lengkap: lihat `docs/Fitur-per-Modul-After-Schola.md`.
 
 | Lapisan | Teknologi |
 |---|---|
-| Backend / API | Laravel 11 (PHP 8.2+) |
+| Backend / API | Laravel 13 (PHP 8.4+) |
 | Auth | Laravel Sanctum (token) |
 | RBAC | spatie/laravel-permission |
-| Export Excel | maatwebsite/excel |
+| Export Excel | openspout/openspout |
 | Export PDF | barryvdh/laravel-dompdf |
 | Database | MySQL 8 / MariaDB |
-| Frontend Web | Vue 3 + Vite *(repo terpisah / folder `frontend`)* |
+| Frontend Web | Vue 3 + Vite (`after-schola/frontend`) |
 | Mobile | Flutter / React Native *(nanti)* |
 
 ---
 
 ## Prasyarat
 
-- PHP >= 8.2 + ekstensi umum Laravel (`mbstring`, `pdo`, `openssl`, `bcmath`, `gd`, dll)
+- PHP >= 8.4 + ekstensi `zip`, `gd`, `pdo_mysql`, `pdo_sqlite`, `mbstring`, `openssl`, `bcmath`
 - Composer 2.x
 - MySQL 8 / MariaDB
-- Node.js 18+ & npm *(untuk frontend SPA)*
+- Node.js 20+ & npm *(untuk frontend SPA)*
 
 ---
 
@@ -92,25 +92,17 @@ Rincian fitur lengkap: lihat `docs/Fitur-per-Modul-After-Schola.md`.
 ### 1. Backend (Laravel API)
 
 ```bash
-# 1. Buat project
-composer create-project laravel/laravel after-schola
+# 1. Masuk ke folder backend dan install dependensi (WAJIB PHP >= 8.4)
 cd after-schola
+composer install
 
-# 2. Install paket
-composer require laravel/sanctum spatie/laravel-permission maatwebsite/excel barryvdh/laravel-dompdf
+# 2. Siapkan .env & application key (JANGAN jalankan vendor:publish Sanctum/spatie)
+cp .env.example .env
+php artisan key:generate
 
-# 3. Publish konfigurasi
-php artisan vendor:publish --provider="Laravel\Sanctum\SanctumServiceProvider"
-php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
-
-# 4. Salin starter (migration, model, seeder) dari paket ini ke project
-cp -r after-schola-starter/database/migrations/*  database/migrations/
-cp -r after-schola-starter/app/Models/*           app/Models/       # timpa User.php
-cp -r after-schola-starter/database/seeders/*      database/seeders/
-
-# 5. Setup env & database (lihat bagian Konfigurasi), lalu:
-php artisan migrate
-php artisan db:seed --class=RoleSeeder
+# 3. Jalankan migrasi & seeder role/permission
+php artisan migrate --seed
+# Opsional data demo jalur reguler: php artisan db:seed --class=RegularDemoSeeder
 
 # 6. Link storage (untuk foto/screenshot bukti kehadiran)
 php artisan storage:link

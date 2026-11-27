@@ -114,6 +114,14 @@ const parentNav = [
   { label: 'Notifikasi', icon: 'notifications', to: '/portal/notifikasi' },
 ]
 
+const financeNav = [
+  { label: 'Invoice & Pembayaran', icon: 'receipt_long', to: '/management/invoice', perm: 'manage invoices' },
+  { label: 'Umur Piutang', icon: 'hourglass_bottom', to: '/management/umur-piutang', perm: 'view finance reports' },
+  { label: 'Laporan Pemasukan', icon: 'account_balance_wallet', to: '/management/laporan-pemasukan', perm: 'view finance reports' },
+  { label: 'Rekap Absensi', icon: 'fact_check', to: '/management/rekap-absensi', perm: 'view all attendance|manage schedule|export trainer attendance' },
+  { label: 'Pengaturan Pembayaran', icon: 'payments', to: '/management/pengaturan-pembayaran', perm: 'manage invoices' },
+]
+
 const canSee = (item) => !item.perm || item.perm.split('|').some((p) => auth.can(p))
 const navItems = computed(() => {
   if (auth.isManagement) {
@@ -121,6 +129,7 @@ const navItems = computed(() => {
       .map((item) => (item.children ? { ...item, children: item.children.filter(canSee) } : item))
       .filter((item) => (item.children ? item.children.length : canSee(item)))
   }
+  if (auth.isFinance) return financeNav.filter(canSee)
   if (auth.isDeveloper) return developerNav
   return auth.isParent ? parentNav : trainerNav
 })
@@ -168,6 +177,9 @@ function groupRowClass(item) {
 const roleBadge = computed(() => {
   if (auth.isManagement) {
     return { text: 'Management', cls: 'bg-secondary-container text-on-secondary-container' }
+  }
+  if (auth.isFinance) {
+    return { text: 'Keuangan', cls: 'bg-emerald-100 text-emerald-800' }
   }
   if (auth.isDeveloper) return { text: 'Developer', cls: 'bg-primary-fixed text-primary' }
   if (auth.isParent) return { text: 'Orang Tua', cls: 'bg-primary-fixed text-primary' }
@@ -251,8 +263,8 @@ function markAllSeen() {
 }
 
 onMounted(loadNotifications)
-// Polling per detik: notifikasi pertemuan baru muncul hampir real-time.
-usePolling(loadNotifications, 1000)
+// Poll every 30s to avoid flooding the API server.
+usePolling(loadNotifications, 30000)
 
 async function handleLogout() {
   await auth.logout()
@@ -406,7 +418,7 @@ async function handleLogout() {
         </div>
 
         <div class="flex items-center gap-space-lg">
-          <NotificationBell v-if="auth.isDeveloper" />
+          <NotificationBell v-if="!auth.isTrainer" />
           <div v-else class="relative">
             <button
               class="relative rounded-full p-2 text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface"

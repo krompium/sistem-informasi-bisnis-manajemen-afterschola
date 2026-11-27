@@ -5,6 +5,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/lib/api'
+import { downloadTrialIcs } from '@/lib/calendarIcs'
 import { formatStamp } from '@/lib/format'
 
 const route = useRoute()
@@ -58,11 +59,26 @@ async function loadSlots() {
   try {
     const { data } = await api.get('/public/trial-slots', { params: { program_id: form.program_id } })
     slots.value = data.data ?? []
+    const wantedSlot = Number(route.query.slot)
+    if (wantedSlot && slots.value.some((s) => s.id === wantedSlot)) {
+      form.trial_slot_id = wantedSlot
+    }
   } catch (err) {
     slots.value = []
   } finally {
     loadingSlots.value = false
   }
+}
+
+function saveTrialCalendar() {
+  if (!result.value?.trial_slot?.starts_at) return
+  downloadTrialIcs({
+    id: result.value.id || Date.now(),
+    childName: result.value.name || form.name,
+    programName: result.value.trial_slot.program,
+    branchName: result.value.trial_slot.branch,
+    startsAt: result.value.trial_slot.starts_at,
+  })
 }
 
 async function submit() {
@@ -129,6 +145,23 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
           Kami mengirim konfirmasi ke <b>{{ result.parent_email }}</b>. Buka email tersebut dan klik
           "Atur Password" untuk mengaktifkan akun orang tua.
         </p>
+        <div class="flex w-full flex-col gap-2 pt-2 sm:flex-row sm:justify-center">
+          <button
+            v-if="result.trial_slot?.starts_at"
+            type="button"
+            class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            @click="saveTrialCalendar"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">event_available</span>
+            <span>Simpan ke Kalender (.ics)</span>
+          </button>
+          <RouterLink
+            :to="{ name: 'login' }"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Masuk Portal Orang Tua
+          </RouterLink>
+        </div>
       </div>
 
       <!-- Form -->
