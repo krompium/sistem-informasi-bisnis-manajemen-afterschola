@@ -7,6 +7,7 @@ use App\Http\Resources\RegistrationResource;
 use App\Models\Registration;
 use App\Support\InvoiceIssuer;
 use App\Support\ParentNotifier;
+use App\Support\QontakWhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -55,20 +56,32 @@ class RegistrationController extends Controller
         }
 
         $invoice = DB::transaction(function () use ($registration, $program, $request, $issuer) {
-            $registration->update([
+            // Lock registration row so concurrent approvals cannot issue duplicate unpaid invoices (BR-06).
+            $locked = Registration::lockForUpdate()->findOrFail($registration->id);
+            $this->ensureWaiting($locked);
+
+            $locked->update([
                 'status' => 'terverifikasi',
                 'revision_note' => null,
                 'verified_by' => $request->user()->id,
                 'verified_at' => now(),
             ]);
 
-            return $issuer->issue($registration, $program);
+            return $issuer->issue($locked, $program);
         });
 
         $amount = 'Rp '.number_format((float) $invoice->amount, 0, ',', '.');
-        $notifier->notify($registration->lead?->parent, 'registration_verified', 'Pendaftaran terverifikasi',
-            "Pendaftaran {$registration->student_name} terverifikasi. Invoice {$invoice->number} sebesar {$amount} jatuh tempo {$invoice->due_date->format('d/m/Y')}.",
-            ['lead_id' => $registration->lead_id, 'invoice_id' => $invoice->id]);
+        $msg = "Pendaftaran {$registration->student_name} terverifikasi. Invoice {$invoice->number} sebesar {$amount} jatuh tempo {$invoice->due_date->format('d/m/Y')}.";
+        $notifier->notify($registration->lead?->parent, 'registration_verified', 'Pendaftaran terverifikasi', $msg, ['lead_id' => $registration->lead_id, 'invoice_id' => $invoice->id]);
+
+        try {
+            $phone = $registration->parent_phone ?: $registration->lead?->parent?->phone;
+            if ($phone) {
+                app(QontakWhatsAppService::class)->send($phone, $registration->parent_name ?: 'Orang Tua', 'invoice_issued', $msg, $registration->branch_id, $registration->lead?->parent);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return new RegistrationResource($registration->fresh(self::WITH));
     }

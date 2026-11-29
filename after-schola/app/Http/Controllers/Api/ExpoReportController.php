@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ExpoReportResource;
 use App\Models\ExpoReport;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ExpoReportController extends Controller
@@ -43,7 +44,7 @@ class ExpoReportController extends Controller
             'issue_note' => ['nullable', 'string'],
             'doc_url' => ['nullable', 'url', 'max:2048'],
             'photos' => ['nullable', 'array', 'max:10'],
-            'photos.*' => ['image', 'max:5120'],
+            'photos.*' => ['file', 'mimes:jpeg,jpg,png', 'max:5120'],
         ]);
 
         // Trainer hanya boleh melapor untuk sekolah yang ia pegang.
@@ -56,7 +57,7 @@ class ExpoReportController extends Controller
         $paths = [];
         if ($request->hasFile('photos')) {
             foreach ($request->file('photos') as $file) {
-                $paths[] = $file->store('expo-reports', 'public');
+                $paths[] = $file->storeAs('expo-reports', Str::uuid().'.'.$file->extension(), 'public');
             }
         }
 
@@ -89,13 +90,13 @@ class ExpoReportController extends Controller
             'issue_note' => ['nullable', 'string'],
             'doc_url' => ['nullable', 'url', 'max:2048'],
             'photos' => ['nullable', 'array', 'max:10'],
-            'photos.*' => ['image', 'max:5120'],
+            'photos.*' => ['file', 'mimes:jpeg,jpg,png', 'max:5120'],
         ]);
 
         if ($request->hasFile('photos')) {
             $paths = $expoReport->photo_paths ?? [];
             foreach ($request->file('photos') as $file) {
-                $paths[] = $file->store('expo-reports', 'public');
+                $paths[] = $file->storeAs('expo-reports', Str::uuid().'.'.$file->extension(), 'public');
             }
             $data['photo_paths'] = $paths;
         }

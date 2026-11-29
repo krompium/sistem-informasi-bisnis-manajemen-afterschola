@@ -52,6 +52,9 @@ return [
 
     'expiration' => null,
 
+    // TTL (in days) applied to SPA web login tokens; integration tokens remain unaffected.
+    'web_token_ttl_days' => (int) env('SANCTUM_WEB_TOKEN_TTL_DAYS', 7),
+
     /*
     |--------------------------------------------------------------------------
     | Token Prefix

@@ -17,7 +17,12 @@ class InvoiceResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => $this->number,
+            'subtotal' => (float) ($this->subtotal ?? $this->amount),
+            'discount_amount' => (float) ($this->discount_amount ?? 0),
+            'voucher_code' => $this->voucher_code,
             'amount' => (float) $this->amount,
+            'refunded_amount' => (float) ($this->refunded_amount ?? 0),
+            'refunded_at' => $this->refunded_at?->toIso8601String(),
             'due_date' => $this->due_date?->toDateString(),
             'status' => $this->status,
             'issued_at' => $this->issued_at?->toIso8601String(),

@@ -15,6 +15,7 @@ class Program extends Model
         'tipe',
         'description',
         'price',
+        'sessions_quota',
         'is_active',
     ];
 
@@ -22,6 +23,7 @@ class Program extends Model
     {
         return [
             'price' => 'decimal:2',
+            'sessions_quota' => 'integer',
             'is_active' => 'boolean',
         ];
     }

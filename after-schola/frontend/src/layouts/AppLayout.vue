@@ -21,6 +21,7 @@ const sidebarOpen = ref(false) // drawer untuk layar kecil
 // - Grup       : punya `children` (menjorok ke dalam, bisa dibuka-tutup). Bila grup punya `to`, klik labelnya membuka halaman itu.
 const managementNav = [
   { label: 'Dashboard', icon: 'dashboard', to: '/management' },
+  { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
   {
     label: 'Pendaftaran',
     icon: 'person_add',
@@ -31,6 +32,8 @@ const managementNav = [
       { label: 'Keputusan & Pendaftaran', icon: 'how_to_reg', to: '/management/keputusan-pendaftaran' },
       { label: 'Verifikasi Pendaftaran', icon: 'fact_check', to: '/management/verifikasi-pendaftaran', perm: 'verify registrations' },
       { label: 'Program & Promosi', icon: 'inventory_2', to: '/management/program' },
+      { label: 'Modul LMS & Tugas', icon: 'menu_book', to: '/management/lms-modul', perm: 'manage programs|manage classes' },
+      { label: 'Kemitraan & Blog', icon: 'handshake', to: '/management/kemitraan-blog', perm: 'manage leads|manage programs' },
     ],
   },
   {
@@ -40,6 +43,7 @@ const managementNav = [
       { label: 'Kelas', icon: 'school', to: '/management/kelas', perm: 'manage classes|assign trainers' },
       { label: 'Penempatan Siswa', icon: 'how_to_reg', to: '/management/penempatan', perm: 'manage classes' },
       { label: 'Jadwal Sesi', icon: 'event', to: '/management/jadwal-kelas', perm: 'manage schedule|manage classes' },
+      { label: 'Ruangan, Libur & Make-Up', icon: 'meeting_room', to: '/management/ruangan-libur', perm: 'manage branches|manage classes|manage schedule' },
       { label: 'Catatan Progres', icon: 'edit_note', to: '/management/catatan-progres', perm: 'manage classes|assign trainers|manage schedule' },
       { label: 'Tinjau Raport', icon: 'fact_check', to: '/management/raport', perm: 'review reports' },
       { label: 'Rekap Absensi', icon: 'fact_check', to: '/management/rekap-absensi', perm: 'view all attendance|manage schedule|export trainer attendance' },
@@ -53,6 +57,22 @@ const managementNav = [
       { label: 'Umur Piutang', icon: 'hourglass_bottom', to: '/management/umur-piutang', perm: 'view finance reports' },
       { label: 'Laporan Pemasukan', icon: 'account_balance_wallet', to: '/management/laporan-pemasukan', perm: 'view finance reports' },
       { label: 'Pengaturan Pembayaran', icon: 'payments', to: '/management/pengaturan-pembayaran', perm: 'manage invoices' },
+      { label: 'Voucher & Promo', icon: 'confirmation_number', to: '/management/voucher', perm: 'manage programs|manage invoices' },
+    ],
+  },
+  {
+    label: 'SDM & HR',
+    icon: 'badge',
+    children: [
+      { label: 'Dashboard HR', icon: 'insights', to: '/hr', perm: 'manage employees' },
+      { label: 'Direktori Karyawan', icon: 'groups', to: '/hr/karyawan', perm: 'manage employees' },
+      { label: 'Departemen & Jabatan', icon: 'account_tree', to: '/hr/organisasi', perm: 'manage employees' },
+      { label: 'Absensi & Shift', icon: 'schedule', to: '/hr/absensi', perm: 'manage hr attendance' },
+      { label: 'Cuti & Lembur', icon: 'event_busy', to: '/hr/cuti-lembur', perm: 'approve leaves' },
+      { label: 'Payroll & Slip Gaji', icon: 'payments', to: '/hr/payroll', perm: 'manage payroll|view finance reports' },
+      { label: 'Reimbursement', icon: 'receipt', to: '/hr/reimbursement', perm: 'manage payroll' },
+      { label: 'KPI & Kinerja', icon: 'trending_up', to: '/hr/kinerja', perm: 'manage performance' },
+      { label: 'Rekrutmen (ATS)', icon: 'work', to: '/hr/rekrutmen', perm: 'manage recruitment' },
     ],
   },
   {
@@ -83,7 +103,9 @@ const managementNav = [
       { label: 'Manajemen User', icon: 'manage_accounts', to: '/management/manajemen-user', perm: 'manage users' },
       { label: 'Cabang', icon: 'store', to: '/management/cabang', perm: 'manage branches' },
       { label: 'Integrasi', icon: 'api', to: '/management/integrasi', perm: 'manage integrations' },
+      { label: 'Gateway & Notifikasi', icon: 'hub', to: '/management/komunikasi', perm: 'manage integrations' },
       { label: 'Hot Issue', icon: 'campaign', to: '/management/hot-issue', perm: 'manage hot issues' },
+      { label: 'Audit Log', icon: 'history', to: '/management/audit-log', perm: 'manage users|view dashboard' },
     ],
   },
 ]
@@ -99,19 +121,45 @@ const trainerNav = [
   { label: 'Evaluasi Trial', icon: 'rate_review', to: '/trainer/evaluasi-trial' },
   { label: 'Catatan Progres', icon: 'edit_note', to: '/trainer/catatan-progres' },
   { label: 'Evaluasi Siswa', icon: 'grading', to: '/trainer/evaluasi-siswa' },
+  { label: 'Tugas LMS', icon: 'assignment_turned_in', to: '/trainer/lms-tugas' },
+  { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
 ]
 
 const developerNav = [
   { label: 'Dashboard', icon: 'dashboard', to: '/developer' },
   { label: 'Proyek', icon: 'view_kanban', to: '/developer/proyek' },
   { label: 'Kalender', icon: 'calendar_month', to: '/developer/kalender' },
+  { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
 ]
 
 const parentNav = [
   { label: 'Beranda', icon: 'family_restroom', to: '/portal' },
   { label: 'Jadwal', icon: 'calendar_month', to: '/portal/jadwal' },
+  { label: 'Materi LMS', icon: 'menu_book', to: '/portal/materi' },
   { label: 'Tagihan', icon: 'receipt_long', to: '/portal/tagihan' },
   { label: 'Notifikasi', icon: 'notifications', to: '/portal/notifikasi' },
+]
+
+const financeNav = [
+  { label: 'Invoice & Pembayaran', icon: 'receipt_long', to: '/management/invoice', perm: 'manage invoices' },
+  { label: 'Umur Piutang', icon: 'hourglass_bottom', to: '/management/umur-piutang', perm: 'view finance reports' },
+  { label: 'Laporan Pemasukan', icon: 'account_balance_wallet', to: '/management/laporan-pemasukan', perm: 'view finance reports' },
+  { label: 'Rekap Absensi', icon: 'fact_check', to: '/management/rekap-absensi', perm: 'view all attendance|manage schedule|export trainer attendance' },
+  { label: 'Pengaturan Pembayaran', icon: 'payments', to: '/management/pengaturan-pembayaran', perm: 'manage invoices' },
+  { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
+]
+
+const hrNav = [
+  { label: 'Dashboard HR', icon: 'dashboard', to: '/hr', perm: 'manage employees' },
+  { label: 'Direktori Karyawan', icon: 'groups', to: '/hr/karyawan', perm: 'manage employees' },
+  { label: 'Departemen & Jabatan', icon: 'account_tree', to: '/hr/organisasi', perm: 'manage employees' },
+  { label: 'Absensi & Shift', icon: 'schedule', to: '/hr/absensi', perm: 'manage hr attendance' },
+  { label: 'Cuti & Lembur', icon: 'event_busy', to: '/hr/cuti-lembur', perm: 'approve leaves' },
+  { label: 'Payroll & Slip Gaji', icon: 'payments', to: '/hr/payroll', perm: 'manage payroll|view finance reports' },
+  { label: 'Reimbursement', icon: 'receipt', to: '/hr/reimbursement', perm: 'manage payroll' },
+  { label: 'KPI & Kinerja', icon: 'trending_up', to: '/hr/kinerja', perm: 'manage performance' },
+  { label: 'Rekrutmen (ATS)', icon: 'work', to: '/hr/rekrutmen', perm: 'manage recruitment' },
+  { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
 ]
 
 const canSee = (item) => !item.perm || item.perm.split('|').some((p) => auth.can(p))
@@ -121,6 +169,8 @@ const navItems = computed(() => {
       .map((item) => (item.children ? { ...item, children: item.children.filter(canSee) } : item))
       .filter((item) => (item.children ? item.children.length : canSee(item)))
   }
+  if (auth.isFinance) return financeNav.filter(canSee)
+  if (auth.isHr) return hrNav.filter(canSee)
   if (auth.isDeveloper) return developerNav
   return auth.isParent ? parentNav : trainerNav
 })
@@ -169,6 +219,12 @@ const roleBadge = computed(() => {
   if (auth.isManagement) {
     return { text: 'Management', cls: 'bg-secondary-container text-on-secondary-container' }
   }
+  if (auth.isFinance) {
+    return { text: 'Keuangan', cls: 'bg-emerald-100 text-emerald-800' }
+  }
+  if (auth.isHr) {
+    return { text: 'HR', cls: 'bg-purple-100 text-purple-800' }
+  }
   if (auth.isDeveloper) return { text: 'Developer', cls: 'bg-primary-fixed text-primary' }
   if (auth.isParent) return { text: 'Orang Tua', cls: 'bg-primary-fixed text-primary' }
   return { text: 'Trainer', cls: 'bg-tertiary-fixed text-on-tertiary-fixed' }
@@ -188,7 +244,7 @@ const initials = computed(() => {
 
 function isActive(to) {
   // Dashboard cocok persis; menu lain menyorot juga pada sub-rute (mis. /trainer/absensi/5).
-  if (to === '/trainer' || to === '/management' || to === '/management/ekstrakurikuler' || to === '/developer' || to === '/portal') return route.path === to
+  if (to === '/trainer' || to === '/management' || to === '/management/ekstrakurikuler' || to === '/developer' || to === '/portal' || to === '/hr') return route.path === to
   return route.path === to || route.path.startsWith(to + '/')
 }
 
@@ -251,8 +307,8 @@ function markAllSeen() {
 }
 
 onMounted(loadNotifications)
-// Polling per detik: notifikasi pertemuan baru muncul hampir real-time.
-usePolling(loadNotifications, 1000)
+// Poll every 30s to avoid flooding the API server.
+usePolling(loadNotifications, 30000)
 
 async function handleLogout() {
   await auth.logout()
@@ -406,7 +462,7 @@ async function handleLogout() {
         </div>
 
         <div class="flex items-center gap-space-lg">
-          <NotificationBell v-if="auth.isDeveloper" />
+          <NotificationBell v-if="!auth.isTrainer" />
           <div v-else class="relative">
             <button
               class="relative rounded-full p-2 text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface"
@@ -463,7 +519,11 @@ async function handleLogout() {
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-space-sm pl-space-sm">
+          <RouterLink
+            to="/profil"
+            title="Pengaturan Profil & Password"
+            class="flex min-h-[44px] items-center gap-space-sm rounded-xl px-2 py-1 transition-colors hover:bg-surface-container-low"
+          >
             <div class="hidden flex-col items-end sm:flex">
               <span class="font-label-lg text-label-lg leading-tight text-on-surface">{{
                 userName
@@ -479,7 +539,7 @@ async function handleLogout() {
             >
               {{ initials }}
             </div>
-          </div>
+          </RouterLink>
         </div>
       </header>
 

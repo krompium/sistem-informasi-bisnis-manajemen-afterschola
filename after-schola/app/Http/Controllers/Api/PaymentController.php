@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Support\AuditLogger;
 use App\Support\ParentNotifier;
 use App\Support\PaymentRecorder;
+use App\Support\QontakWhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +35,7 @@ class PaymentController extends Controller
         return (new PaymentResource($payment))->response()->setStatusCode(201);
     }
 
-    public function confirm(Request $request, Payment $payment, ParentNotifier $notifier)
+    public function confirm(Request $request, Payment $payment, ParentNotifier $notifier, QontakWhatsAppService $whatsapp)
     {
         $this->authorize('view', $payment->invoice);
         $this->ensurePending($payment);
@@ -51,8 +53,14 @@ class PaymentController extends Controller
             }
         });
 
-        $this->notifyParent($notifier, $payment, 'payment_confirmed', 'Pembayaran dikonfirmasi',
-            "Pembayaran invoice {$payment->invoice->number} sudah dikonfirmasi. Terima kasih.");
+        $msg = "Pembayaran invoice {$payment->invoice->number} sudah dikonfirmasi. Terima kasih.";
+        $this->notifyParent($notifier, $payment, 'payment_confirmed', 'Pembayaran dikonfirmasi', $msg);
+        $reg = $payment->invoice->registration;
+        $phone = $reg?->parent_phone ?: $reg?->lead?->parent?->phone;
+        if ($phone) {
+            $whatsapp->send($phone, $reg?->parent_name ?? 'Orang Tua', 'payment_confirmed', $msg, $reg?->branch_id, $reg?->lead?->parent);
+        }
+        AuditLogger::record($request, 'payment.confirmed', 'Payment', $payment->id, "Mengonfirmasi pembayaran invoice {$payment->invoice->number}", $reg?->branch_id);
 
         return new PaymentResource($payment->fresh());
     }
@@ -69,6 +77,7 @@ class PaymentController extends Controller
 
         $this->notifyParent($notifier, $payment, 'payment_rejected', 'Bukti pembayaran ditolak',
             "Bukti pembayaran invoice {$payment->invoice->number} ditolak: {$data['reason']}. Mohon unggah ulang bukti yang benar.");
+        AuditLogger::record($request, 'payment.rejected', 'Payment', $payment->id, "Menolak pembayaran invoice {$payment->invoice->number}: {$data['reason']}", $payment->invoice->registration?->branch_id);
 
         return new PaymentResource($payment->fresh());
     }

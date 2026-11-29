@@ -39,7 +39,10 @@ class AuthController extends Controller
             ]);
         }
 
-        $token = $user->createToken($data['device_name'] ?? 'web')->plainTextToken;
+        // Web SPA login tokens expire automatically per config; integration tokens are issued separately.
+        $ttlDays = (int) config('sanctum.web_token_ttl_days', 7);
+        $expiresAt = $ttlDays > 0 ? now()->addDays($ttlDays) : null;
+        $token = $user->createToken($data['device_name'] ?? 'web', ['*'], $expiresAt)->plainTextToken;
 
         return response()->json([
             'token' => $token,
@@ -53,6 +56,49 @@ class AuthController extends Controller
     public function me(Request $request): UserResource
     {
         return new UserResource($request->user()->load('assignedSchools', 'branches'));
+    }
+
+    /**
+     * Update own profile (ORT-15): name and phone for any authenticated role.
+     */
+    public function updateProfile(Request $request): UserResource
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $user = $request->user();
+        $user->update($data);
+
+        return new UserResource($user->fresh()->load('assignedSchools', 'branches'));
+    }
+
+    /**
+     * Change own password (ORT-15) and revoke tokens from other devices.
+     */
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ]);
+
+        $user = $request->user();
+
+        if (! Hash::check($data['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Password saat ini tidak sesuai.'],
+            ]);
+        }
+
+        $user->forceFill(['password' => Hash::make($data['password'])])->save();
+        $user->setRememberToken(Str::random(60));
+
+        $currentTokenId = $user->currentAccessToken()?->id;
+        $user->tokens()->when($currentTokenId, fn ($q) => $q->whereKeyNot($currentTokenId))->delete();
+
+        return response()->json(['message' => 'Password berhasil diperbarui.']);
     }
 
     /**
@@ -72,9 +118,10 @@ class AuthController extends Controller
     {
         $request->validate(['email' => ['required', 'email']]);
 
-        $status = Password::sendResetLink($request->only('email'));
+        Password::sendResetLink($request->only('email'));
 
-        return response()->json(['message' => __($status)], $status === Password::ResetLinkSent ? 200 : 422);
+        // Return the same response whether the email exists or not to prevent account enumeration.
+        return response()->json(['message' => 'Jika email terdaftar, tautan atur ulang password telah dikirim.']);
     }
 
     /**
@@ -97,6 +144,10 @@ class AuthController extends Controller
             }
         );
 
-        return response()->json(['message' => __($status)], $status === Password::PasswordReset ? 200 : 422);
+        if ($status !== Password::PasswordReset) {
+            throw ValidationException::withMessages(['email' => [__($status)]]);
+        }
+
+        return response()->json(['message' => __($status)]);
     }
 }

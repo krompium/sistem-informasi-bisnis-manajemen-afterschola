@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -52,12 +53,16 @@ class UserController extends Controller
             $user->assignedSchools()->sync($data['school_ids']);
         }
 
+        AuditLogger::record($request, 'user.created', 'User', $user->id, "Membuat akun {$user->email} (role: {$data['role']})", $user->branches()->value('branches.id'));
+
         return (new UserResource($user->load(self::WITH)))->response()->setStatusCode(201);
     }
 
     public function show(User $user)
     {
         $this->authorize('view', $user);
+
+        AuditLogger::record($request, 'user.updated', 'User', $user->id, "Memperbarui akun {$user->email} (aktif: ".($user->is_active ? 'ya' : 'tidak').')', $user->branches()->value('branches.id'));
 
         return new UserResource($user->load(self::WITH));
     }

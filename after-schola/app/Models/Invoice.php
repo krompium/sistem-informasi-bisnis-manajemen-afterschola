@@ -10,14 +10,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Invoice extends Model
 {
     protected $fillable = [
-        'registration_id', 'number', 'amount', 'due_date', 'status',
+        'registration_id', 'number', 'subtotal', 'discount_amount', 'voucher_id', 'voucher_code', 'amount', 'refunded_amount', 'due_date', 'status', 'refunded_at',
         'issued_at', 'paid_at', 'last_reminded_at', 'void_reason',
     ];
 
     protected function casts(): array
     {
         return [
+            'subtotal' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
             'amount' => 'decimal:2',
+            'refunded_amount' => 'decimal:2',
+            'refunded_at' => 'datetime',
             'due_date' => 'date',
             'issued_at' => 'datetime',
             'paid_at' => 'datetime',
@@ -28,6 +32,11 @@ class Invoice extends Model
     public function registration(): BelongsTo
     {
         return $this->belongsTo(Registration::class);
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class);
     }
 
     /** Invoice milik registrasi di cabang yang boleh diakses user (BR-19). */
@@ -53,6 +62,16 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function gatewayTransactions(): HasMany
+    {
+        return $this->hasMany(PaymentGatewayTransaction::class)->latest('id');
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(InvoiceRefund::class)->latest('id');
     }
 
     /**

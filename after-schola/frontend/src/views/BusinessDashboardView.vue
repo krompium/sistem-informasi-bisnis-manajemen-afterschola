@@ -20,11 +20,16 @@ const downloadError = ref('')
 const kpi = ref(null)
 const funnel = ref([])
 const panel = ref(null)
+const trends = ref([])
+const trendMetric = ref('income')
+const alerts = ref(null)
 const filters = reactive({ from: '', to: '', branch_id: '' })
 
 const canView = computed(() => auth.can('view dashboard'))
 const percent = (metric) => (metric.value === null ? '–' : `${metric.value}%`)
 const funnelMax = computed(() => Math.max(1, ...funnel.value.map((stage) => stage.count)))
+const trendMax = computed(() => Math.max(1, ...trends.value.map((row) => Number(row[trendMetric.value]) || 0)))
+const trendLabel = (val) => (trendMetric.value === 'income' ? formatRupiah(val) : String(val))
 
 async function load() {
   loading.value = true
@@ -42,6 +47,13 @@ async function load() {
     // Periode default dari server (awal bulan sampai hari ini) ditampilkan di filter.
     filters.from = kpi.value.period.from
     filters.to = kpi.value.period.to
+    // Load v2 monthly trends and early-warning alerts non-fatally so core KPI always displays.
+    api.get('/dashboard/trends', { params: { months: 6, branch_id: period.branch_id } })
+      .then((res) => (trends.value = res.data.data.series ?? []))
+      .catch(() => (trends.value = []))
+    api.get('/dashboard/alerts', { params: { branch_id: period.branch_id } })
+      .then((res) => (alerts.value = res.data.data ?? null))
+      .catch(() => (alerts.value = null))
   } catch (err) {
     const errors = err.response?.data?.errors
     loadError.value = (errors && Object.values(errors).flat()[0]) || err.response?.data?.message || 'Gagal memuat dashboard.'
@@ -176,6 +188,80 @@ onMounted(() => {
             <b class="w-10 shrink-0 text-right font-label-lg text-label-lg text-on-surface">{{ stage.count }}</b>
           </div>
           <p class="font-body-sm text-body-sm text-on-surface-variant">Tiap tahap dihitung menurut tanggal kejadiannya di periode terpilih.</p>
+        </section>
+
+        <!-- Grafik tren bulanan (MGT-64 [v2]) -->
+        <section v-if="trends.length" :class="cardCls">
+          <div class="flex flex-wrap items-center justify-between gap-space-sm">
+            <div>
+              <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Tren 6 Bulan Terakhir</h2>
+              <p class="font-body-sm text-body-sm text-on-surface-variant">Perkembangan bisnis bulanan sesuai cakupan cabang.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="m in [['income', 'Income'], ['active_students', 'Siswa Aktif'], ['new_leads', 'Calon Baru']]"
+                :key="m[0]"
+                type="button"
+                :class="['min-h-[38px] rounded-full px-3.5 py-1 font-label-md text-label-md font-semibold transition-colors', trendMetric === m[0] ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface hover:bg-surface-container-high']"
+                @click="trendMetric = m[0]"
+              >
+                {{ m[1] }}
+              </button>
+            </div>
+          </div>
+          <div class="mt-space-sm grid grid-cols-2 gap-space-sm sm:grid-cols-3 lg:grid-cols-6">
+            <div v-for="row in trends" :key="row.month" class="flex flex-col justify-end gap-1.5 rounded-xl bg-surface-container-low p-space-sm">
+              <span class="truncate font-label-sm text-label-sm font-bold text-primary">{{ trendLabel(row[trendMetric]) }}</span>
+              <div class="flex h-24 items-end rounded-lg bg-white/80 p-1.5">
+                <div
+                  class="w-full rounded-md bg-primary-container transition-all duration-500"
+                  :style="{ height: Math.max(8, Math.round(((Number(row[trendMetric]) || 0) / trendMax) * 100)) + '%' }"
+                ></div>
+              </div>
+              <span class="text-center font-label-sm text-label-sm text-on-surface-variant">{{ row.label }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sinyal peringatan dini operasional -->
+        <section v-if="alerts" :class="cardCls">
+          <div class="flex flex-wrap items-center justify-between gap-space-xs">
+            <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Sinyal Peringatan Dini</h2>
+            <span
+              class="rounded-full px-3 py-1 font-label-sm text-label-sm font-semibold"
+              :class="alerts.missing_checkins_today ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'"
+            >
+              {{ alerts.missing_checkins_today ? alerts.missing_checkins_today + ' sesi hari ini belum check-in trainer' : 'Check-in trainer hari ini terpantau aman' }}
+            </span>
+          </div>
+          <div class="grid grid-cols-1 gap-space-md lg:grid-cols-2">
+            <div class="flex flex-col gap-space-xs rounded-xl bg-surface-container-low p-space-md">
+              <div class="flex items-center justify-between">
+                <span :class="labelCls">Kelas hampir penuh (&ge; 80%)</span>
+                <RouterLink to="/management/kelas" class="font-label-sm text-label-sm font-semibold text-primary hover:underline">Kelola kelas</RouterLink>
+              </div>
+              <p v-if="!alerts.near_full_classes.length" class="font-body-sm text-body-sm text-on-surface-variant">Belum ada kelas mendekati kapasitas penuh.</p>
+              <ul v-else class="flex flex-col gap-1.5">
+                <li v-for="c in alerts.near_full_classes" :key="c.id" class="flex items-center justify-between rounded-lg bg-white px-space-sm py-2 font-body-sm text-body-sm">
+                  <span class="font-semibold text-on-surface">{{ c.name }} <span class="font-normal text-on-surface-variant">• {{ c.branch }}</span></span>
+                  <span class="rounded-full bg-amber-100 px-2.5 py-0.5 font-label-sm text-label-sm font-bold text-amber-800">{{ c.enrolled_count }}/{{ c.capacity }} ({{ c.occupancy_pct }}%)</span>
+                </li>
+              </ul>
+            </div>
+            <div class="flex flex-col gap-space-xs rounded-xl bg-surface-container-low p-space-md">
+              <div class="flex items-center justify-between">
+                <span :class="labelCls">Siswa rawan tidak aktif (absen &ge; 2 sesi beruntun)</span>
+                <RouterLink to="/management/rekap-absensi" class="font-label-sm text-label-sm font-semibold text-primary hover:underline">Lihat rekap</RouterLink>
+              </div>
+              <p v-if="!alerts.churn_risk_students.length" class="font-body-sm text-body-sm text-on-surface-variant">Tidak ada siswa dengan ketidakhadiran beruntun.</p>
+              <ul v-else class="flex flex-col gap-1.5">
+                <li v-for="s in alerts.churn_risk_students" :key="s.student_id" class="flex items-center justify-between rounded-lg bg-white px-space-sm py-2 font-body-sm text-body-sm">
+                  <span class="font-semibold text-on-surface">{{ s.student_name }} <span class="font-normal text-on-surface-variant">• {{ s.class_group_name }}</span></span>
+                  <span class="rounded-full bg-red-100 px-2.5 py-0.5 font-label-sm text-label-sm font-bold text-red-700">{{ s.consecutive_absences }}x absen</span>
+                </li>
+              </ul>
+            </div>
+          </div>
         </section>
       </template>
     </template>

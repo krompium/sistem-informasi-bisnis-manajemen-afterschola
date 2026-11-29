@@ -30,6 +30,7 @@ class FunctionPermissionTest extends TestCase
             'view dashboard', 'view all attendance', 'view finance reports',
             'manage users', 'manage branches', 'manage integrations',
             'confirm payments', 'manage invoices', 'export trainer attendance',
+            'manage employees', 'manage hr attendance', 'approve leaves', 'manage payroll', 'manage performance', 'manage recruitment',
         ];
 
         $this->assertEqualsCanonicalizing($expected, FunctionPermissions::ALL);

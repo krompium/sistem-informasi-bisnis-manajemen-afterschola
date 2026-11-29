@@ -42,7 +42,7 @@ class RoleSeeder extends Seeder
         $roles = [
             'management' => $legacyPermissions, // permission fungsi (FunctionPermissions) diberikan per user
             'finance' => ['view attendance', 'export data', 'manage invoices', 'confirm payments', 'view finance reports', 'export trainer attendance'],
-            'hr' => ['view attendance', 'export data'],
+            'hr' => array_merge(['view attendance', 'export data'], FunctionPermissions::HR),
             'trainer' => [
                 'add students',
                 'input student attendance',

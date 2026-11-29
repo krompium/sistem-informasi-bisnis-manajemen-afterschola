@@ -4,6 +4,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
+import { confirmDialog, toast } from '@/lib/feedback'
 import { unwrap } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 
@@ -20,7 +21,7 @@ const sessions = ref([])
 const meta = ref(null)
 const page = ref(1)
 const classes = ref([])
-const options = reactive({ trainers: [] })
+const options = reactive({ trainers: [], rooms: [] })
 const filters = reactive({ class_group_id: '', trainer_id: '', from: ymd(today), to: ymd(inThirtyDays) })
 const inputCls = 'rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface'
 
@@ -56,12 +57,14 @@ async function load() {
 
 async function loadChoices() {
   try {
-    const [cls, opts] = await Promise.all([
+    const [cls, opts, rms] = await Promise.all([
       api.get('/class-groups', { params: { is_active: 1, per_page: 100 } }),
       api.get('/class-groups/options'),
+      api.get('/branch-rooms').catch(() => ({ data: { data: [] } })),
     ])
     classes.value = unwrap(cls.data)
     options.trainers = opts.data.data.trainers
+    options.rooms = unwrap(rms.data)
   } catch (err) {
     loadError.value = apiErrorMessage(err, 'Gagal memuat pilihan kelas dan trainer.')
   }
@@ -72,7 +75,8 @@ const showForm = ref(false)
 const editing = ref(null)
 const saving = ref(false)
 const formError = ref('')
-const form = reactive({ class_group_id: '', date: ymd(today), start_time: '09:00', end_time: '10:30', meeting_no: 1, mode: 'onsite', trainer_id: '', note: '' })
+const form = reactive({ class_group_id: '', date: ymd(today), start_time: '09:00', end_time: '10:30', meeting_no: 1, mode: 'onsite', branch_room_id: '', trainer_id: '', meeting_url: '', material_url: '', note: '' })
+const roomChoices = computed(() => formClass.value ? options.rooms.filter((r) => r.is_active !== false && Number(r.branch_id) === Number(formClass.value.branch.id)) : [])
 const busySlots = ref([]) // sesi trainer terpilih pada tanggal terpilih (bantuan memilih, MGT-35)
 
 const formClass = computed(() => classes.value.find((c) => c.id === form.class_group_id) ?? null)
@@ -87,8 +91,8 @@ const trainerGroups = computed(() => {
 function openForm(session = null) {
   editing.value = session
   Object.assign(form, session
-    ? { class_group_id: session.class_group.id, date: session.date, start_time: session.start_time, end_time: session.end_time, meeting_no: session.meeting_no, mode: session.mode, trainer_id: session.trainer.id, note: session.note ?? '' }
-    : { class_group_id: '', date: ymd(today), start_time: '09:00', end_time: '10:30', meeting_no: 1, mode: 'onsite', trainer_id: '', note: '' })
+    ? { class_group_id: session.class_group.id, date: session.date, start_time: session.start_time, end_time: session.end_time, meeting_no: session.meeting_no, mode: session.mode, branch_room_id: session.branch_room_id ?? '', trainer_id: session.trainer.id, meeting_url: session.meeting_url ?? '', material_url: session.material_url ?? '', note: session.note ?? '' }
+    : { class_group_id: '', date: ymd(today), start_time: '09:00', end_time: '10:30', meeting_no: 1, mode: 'onsite', branch_room_id: '', trainer_id: '', meeting_url: '', material_url: '', note: '' })
   formError.value = ''
   busySlots.value = []
   showForm.value = true
@@ -97,7 +101,14 @@ function openForm(session = null) {
 async function submit() {
   saving.value = true
   formError.value = ''
-  const body = { ...form, note: form.note || null }
+  const body = {
+    ...form,
+    branch_room_id: form.mode === 'onsite' && form.branch_room_id ? Number(form.branch_room_id) : undefined,
+    meeting_url: form.meeting_url?.trim() || null,
+    material_url: form.material_url?.trim() || null,
+    note: form.note || null,
+  }
+  if (form.mode === 'online') delete body.branch_room_id
   try {
     if (editing.value) {
       delete body.class_group_id // kelas tidak bisa dipindah
@@ -115,12 +126,60 @@ async function submit() {
 }
 
 async function unlock(session) {
-  if (!window.confirm('Buka kunci sesi ini? Trainer dapat mengubah absensi kembali.')) return
+  const ok = await confirmDialog('Trainer dapat mengubah absensi kembali setelah sesi dibuka.', {
+    title: 'Buka kunci sesi ini?',
+    confirmText: 'Ya, buka kunci',
+  })
+  if (!ok) return
   try {
-    await api.post(`/class-sessions/${session.id}/unlock`)
+    await api.post('/class-sessions/' + session.id + '/unlock')
+    toast.success('Kunci sesi dibuka.')
     await load()
   } catch (err) {
-    window.alert(apiErrorMessage(err, 'Gagal membuka kunci sesi.'))
+    toast.error(apiErrorMessage(err, 'Gagal membuka kunci sesi.'))
+  }
+}
+
+// --- Generator sesi berulang (MGT-34 [v2]) ---
+const showRecurring = ref(false)
+const savingRecurring = ref(false)
+const recurringError = ref('')
+const recurring = reactive({ class_group_id: '', start_date: ymd(today), start_time: '09:00', end_time: '10:30', start_meeting_no: 1, count: 4, interval_days: 7, skip_holidays: true, mode: 'onsite', branch_room_id: '', trainer_id: '', note: '' })
+const recurringRoomChoices = computed(() => recurringClass.value ? options.rooms.filter((r) => r.is_active !== false && Number(r.branch_id) === Number(recurringClass.value.branch.id)) : [])
+const recurringClass = computed(() => classes.value.find((c) => c.id === recurring.class_group_id) ?? null)
+const recurringTrainerGroups = computed(() => {
+  if (!recurringClass.value) return { assigned: [], substitutes: [] }
+  const assignedIds = new Set(recurringClass.value.assignments.map((a) => a.trainer.id))
+  const inBranch = options.trainers.filter((t) => t.branch_ids.includes(recurringClass.value.branch.id))
+  return { assigned: inBranch.filter((t) => assignedIds.has(t.id)), substitutes: inBranch.filter((t) => !assignedIds.has(t.id)) }
+})
+
+function openRecurring() {
+  Object.assign(recurring, { class_group_id: '', start_date: ymd(today), start_time: '09:00', end_time: '10:30', start_meeting_no: 1, count: 4, interval_days: 7, mode: 'onsite', trainer_id: '', note: '' })
+  recurringError.value = ''
+  showRecurring.value = true
+}
+
+async function submitRecurring() {
+  savingRecurring.value = true
+  recurringError.value = ''
+  try {
+    const payload = {
+      ...recurring,
+      branch_room_id: recurring.mode === 'onsite' && recurring.branch_room_id ? Number(recurring.branch_room_id) : undefined,
+      skip_holidays: !!recurring.skip_holidays,
+      note: recurring.note || null,
+    }
+    if (recurring.mode === 'online') delete payload.branch_room_id
+    const { data } = await api.post('/class-sessions/recurring', payload)
+    const createdCount = unwrap(data).length
+    showRecurring.value = false
+    toast.success(createdCount + ' sesi berulang berhasil dibuat.')
+    await load()
+  } catch (err) {
+    recurringError.value = apiErrorMessage(err, 'Gagal membuat sesi berulang.')
+  } finally {
+    savingRecurring.value = false
   }
 }
 
@@ -156,14 +215,24 @@ onMounted(() => {
         <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Jadwal Sesi</h1>
         <p class="font-body-md text-body-md text-on-surface-variant">Sesi kelas reguler per tanggal. Trainer tidak boleh punya dua sesi dengan jam bertabrakan.</p>
       </div>
-      <button
-        v-if="canManage"
-        class="inline-flex items-center gap-space-xs self-start rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 lg:self-center"
-        @click="openForm()"
-      >
-        <span class="material-symbols-outlined text-[18px]">add</span>
-        <span>Tambah Sesi</span>
-      </button>
+      <div v-if="canManage" class="flex flex-wrap items-center gap-space-xs self-start lg:self-center">
+        <button
+          type="button"
+          class="inline-flex min-h-[44px] items-center gap-space-xs rounded-xl border border-outline-variant bg-white px-space-md py-2.5 font-label-lg text-label-lg text-on-surface shadow-xs hover:bg-surface-container-low"
+          @click="openRecurring()"
+        >
+          <span class="material-symbols-outlined text-[18px]">event_repeat</span>
+          <span>Buat Berulang</span>
+        </button>
+        <button
+          type="button"
+          class="inline-flex min-h-[44px] items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95"
+          @click="openForm()"
+        >
+          <span class="material-symbols-outlined text-[18px]">add</span>
+          <span>Tambah Sesi</span>
+        </button>
+      </div>
     </div>
 
     <div class="mb-space-md flex flex-wrap items-center gap-space-sm">
@@ -196,7 +265,7 @@ onMounted(() => {
             <div class="flex flex-col gap-1">
               <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ s.start_time }}–{{ s.end_time }} • {{ s.class_group.name }}</span>
               <span class="font-body-sm text-body-sm text-on-surface-variant">
-                Pertemuan ke-{{ s.meeting_no }} • {{ s.mode === 'online' ? 'Online' : 'Onsite' }} • {{ s.trainer.name }}
+                Pertemuan ke-{{ s.meeting_no }} • {{ s.mode === 'online' ? 'Online' : 'Onsite' }}<template v-if="s.branch_room"> • {{ s.branch_room.name }}</template> • {{ s.trainer.name }}
               </span>
             </div>
             <div class="flex items-center gap-space-xs sm:ml-auto">
@@ -271,6 +340,14 @@ onMounted(() => {
               </label>
             </div>
 
+            <label v-if="form.mode === 'onsite' && roomChoices.length" class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Ruangan / Lab (opsional, cek bentrok otomatis)</span>
+              <select v-model="form.branch_room_id" :class="inputCls">
+                <option value="">Tanpa penugasan ruangan</option>
+                <option v-for="r in roomChoices" :key="r.id" :value="r.id">{{ r.name }} ({{ r.code }} • kap. {{ r.capacity }})</option>
+              </select>
+            </label>
+
             <label class="flex flex-col gap-1">
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Trainer pelaksana</span>
               <select v-model.number="form.trainer_id" required :disabled="!form.class_group_id" :class="[inputCls, 'disabled:opacity-60']">
@@ -288,6 +365,14 @@ onMounted(() => {
             </label>
 
             <label class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Link Kelas Online Zoom / Google Meet (opsional)</span>
+              <input v-model="form.meeting_url" type="url" placeholder="https://meet.google.com/..." :class="inputCls" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Link Materi Sesi (opsional)</span>
+              <input v-model="form.material_url" type="url" placeholder="https://..." :class="inputCls" />
+            </label>
+            <label class="flex flex-col gap-1">
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Catatan (opsional)</span>
               <textarea v-model="form.note" rows="2" maxlength="500" :class="inputCls"></textarea>
             </label>
@@ -298,6 +383,103 @@ onMounted(() => {
             <button type="submit" :disabled="saving" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 disabled:opacity-60">
               <span v-if="saving" class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
               Simpan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal buat sesi berulang (MGT-34 [v2]) -->
+    <div v-if="showRecurring" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm" @click.self="showRecurring = false">
+      <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface-container-lowest shadow-xl animate-fade-in">
+        <div class="flex items-center justify-between border-b border-surface-container p-space-lg">
+          <div>
+            <h2 class="font-headline-md text-headline-md font-bold text-on-surface">Buat Sesi Berulang</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">Generate beberapa pertemuan sekaligus dengan cek bentrok otomatis.</p>
+          </div>
+          <button type="button" class="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low" @click="showRecurring = false"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <form class="flex-1 overflow-y-auto p-space-lg" @submit.prevent="submitRecurring">
+          <div class="flex flex-col gap-space-md">
+            <div v-if="recurringError" class="flex items-center gap-space-xs rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container">
+              <span class="material-symbols-outlined text-[18px]">error</span>{{ recurringError }}
+            </div>
+            <label class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Kelas</span>
+              <select v-model.number="recurring.class_group_id" required :class="inputCls">
+                <option value="" disabled>Pilih kelas</option>
+                <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }} • {{ c.branch.name }}</option>
+              </select>
+            </label>
+            <div class="grid grid-cols-1 gap-space-md sm:grid-cols-3">
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tanggal mulai</span>
+                <input v-model="recurring.start_date" type="date" required :class="inputCls" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Mulai</span>
+                <input v-model="recurring.start_time" type="time" required :class="inputCls" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Selesai</span>
+                <input v-model="recurring.end_time" type="time" required :class="inputCls" />
+              </label>
+            </div>
+            <div class="grid grid-cols-1 gap-space-md sm:grid-cols-3">
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Jumlah sesi</span>
+                <input v-model.number="recurring.count" type="number" min="2" max="24" required :class="inputCls" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Interval (hari)</span>
+                <input v-model.number="recurring.interval_days" type="number" min="1" max="30" required :class="inputCls" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Pertemuan mulai ke-</span>
+                <input v-model.number="recurring.start_meeting_no" type="number" min="1" max="200" required :class="inputCls" />
+              </label>
+            </div>
+            <div class="grid grid-cols-1 gap-space-md sm:grid-cols-2">
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Mode</span>
+                <select v-model="recurring.mode" :class="inputCls">
+                  <option value="onsite">Onsite</option>
+                  <option value="online">Online</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Trainer pelaksana</span>
+                <select v-model.number="recurring.trainer_id" required :disabled="!recurring.class_group_id" :class="[inputCls, 'disabled:opacity-60']">
+                  <option value="" disabled>{{ recurring.class_group_id ? 'Pilih trainer' : 'Pilih kelas dulu' }}</option>
+                  <optgroup v-if="recurringTrainerGroups.assigned.length" label="Ditugaskan di kelas">
+                    <option v-for="t in recurringTrainerGroups.assigned" :key="t.id" :value="t.id">{{ t.name }}</option>
+                  </optgroup>
+                  <optgroup v-if="recurringTrainerGroups.substitutes.length" label="Pengganti">
+                    <option v-for="t in recurringTrainerGroups.substitutes" :key="t.id" :value="t.id">{{ t.name }}</option>
+                  </optgroup>
+                </select>
+              </label>
+            </div>
+            <label v-if="recurring.mode === 'onsite' && recurringRoomChoices.length" class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Ruangan / Lab (opsional)</span>
+              <select v-model="recurring.branch_room_id" :class="inputCls">
+                <option value="">Tanpa penugasan ruangan</option>
+                <option v-for="r in recurringRoomChoices" :key="r.id" :value="r.id">{{ r.name }} ({{ r.code }})</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-2 text-xs font-semibold text-on-surface">
+              <input v-model="recurring.skip_holidays" type="checkbox" class="h-4 w-4" />
+              <span>Lewati hari libur nasional &amp; libur cabang secara otomatis</span>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Catatan (opsional)</span>
+              <textarea v-model="recurring.note" rows="2" maxlength="500" :class="inputCls"></textarea>
+            </label>
+          </div>
+          <div class="mt-space-lg flex items-center justify-end gap-space-sm">
+            <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-label-lg text-on-surface hover:bg-surface-container" @click="showRecurring = false">Batal</button>
+            <button type="submit" :disabled="savingRecurring" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm disabled:opacity-60">
+              {{ savingRecurring ? 'Membuat…' : 'Generate Sesi' }}
             </button>
           </div>
         </form>

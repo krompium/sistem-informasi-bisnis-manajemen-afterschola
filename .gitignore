@@ -1,0 +1,11 @@
+*.patch
+*.sqlite
+*.db
+.env
+.env.*
+!.env.example
+log_error.md
+after-schola/log_error.md
+.DS_Store
+Thumbs.db
+riwayat_semua_branch_lengkap.csv

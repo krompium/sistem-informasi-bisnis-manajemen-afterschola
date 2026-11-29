@@ -80,9 +80,15 @@ onMounted(load)
       <button :class="['min-h-[44px] rounded-xl font-label-lg text-label-lg', tab === 'history' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="tab = 'history'">Riwayat Kelas</button>
     </div>
 
-    <div class="mb-space-md grid grid-cols-2 gap-space-xs">
-      <input v-model="filters.from" type="date" aria-label="Dari tanggal" class="min-h-[44px] rounded-lg border border-outline-variant bg-white px-space-sm font-body-md text-body-md text-on-surface" />
-      <input v-model="filters.to" type="date" aria-label="Sampai tanggal" class="min-h-[44px] rounded-lg border border-outline-variant bg-white px-space-sm font-body-md text-body-md text-on-surface" />
+    <div class="mb-space-md grid grid-cols-1 gap-space-xs sm:grid-cols-2">
+      <label class="flex flex-col gap-1">
+        <span class="font-label-sm text-label-sm font-semibold text-on-surface-variant">Dari tanggal</span>
+        <input v-model="filters.from" type="date" aria-label="Dari tanggal" class="min-h-[44px] w-full rounded-lg border border-outline-variant bg-white px-space-sm font-body-md text-body-md text-on-surface" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="font-label-sm text-label-sm font-semibold text-on-surface-variant">Sampai tanggal</span>
+        <input v-model="filters.to" type="date" aria-label="Sampai tanggal" class="min-h-[44px] w-full rounded-lg border border-outline-variant bg-white px-space-sm font-body-md text-body-md text-on-surface" />
+      </label>
     </div>
     <p v-if="!periodValid" class="mb-space-sm font-body-sm text-body-sm text-error">Tanggal akhir tidak boleh sebelum tanggal awal.</p>
     <p v-if="error" class="mb-space-sm font-body-sm text-body-sm text-error">{{ error }}</p>

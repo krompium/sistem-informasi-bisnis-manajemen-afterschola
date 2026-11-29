@@ -4,7 +4,8 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
-import { formatDate, formatRupiah, unwrap } from '@/lib/format'
+import { confirmDialog, toast } from '@/lib/feedback'
+import { formatDate, formatRupiah, todayWib, unwrap } from '@/lib/format'
 
 const auth = useAuthStore()
 const loading = ref(true)
@@ -21,13 +22,14 @@ const invoiceMeta = {
   unpaid: { label: 'Belum lunas', cls: 'bg-[#FEF3C7] text-[#92400E]' },
   paid: { label: 'Lunas', cls: 'bg-[#D1FAE5] text-[#065F46]' },
   void: { label: 'Dibatalkan', cls: 'bg-surface-container text-on-surface-variant' },
+  refunded: { label: 'Dikembalikan (Refund)', cls: 'bg-purple-100 text-purple-800' },
 }
 const paymentMeta = {
   pending: { label: 'Menunggu konfirmasi', cls: 'bg-[#DBEAFE] text-[#1E40AF]' },
   confirmed: { label: 'Dikonfirmasi', cls: 'bg-[#D1FAE5] text-[#065F46]' },
   rejected: { label: 'Ditolak', cls: 'bg-error-container text-on-error-container' },
 }
-const methodLabel = (m) => ({ transfer: 'Transfer', tunai: 'Tunai' })[m] || m
+const methodLabel = (m) => ({ transfer: 'Transfer', tunai: 'Tunai', midtrans_qris: 'Midtrans QRIS', midtrans_bank_transfer: 'Midtrans VA', midtrans_echannel: 'Mandiri Bill', midtrans_gopay: 'GoPay', voucher_100: 'Voucher 100%' })[m] || m
 
 const errMsg = (err, fallback) => {
   const errors = err.response?.data?.errors
@@ -47,7 +49,7 @@ async function downloadReceipt(inv) {
     link.remove()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   } catch (err) {
-    alert('Gagal mengunduh kuitansi.')
+    toast.error('Gagal mengunduh kuitansi.')
   } finally {
     busyId.value = null
   }
@@ -66,7 +68,7 @@ async function load() {
     })
     rows.value = unwrap(data)
   } catch (err) {
-    alert(errMsg(err, 'Gagal memuat invoice.'))
+    toast.error(errMsg(err, 'Gagal memuat invoice.'))
   } finally {
     loading.value = false
   }
@@ -74,7 +76,7 @@ async function load() {
 
 // --- Catat pembayaran ---
 const pay = reactive({ open: false, inv: null, method: 'transfer', paid_date: '', file: null, error: '', saving: false })
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayWib()
 function openPay(inv) {
   Object.assign(pay, { open: true, inv, method: 'transfer', paid_date: today(), file: null, error: '', saving: false })
 }
@@ -98,15 +100,41 @@ async function submitPay() {
 
 // --- Konfirmasi / tolak pembayaran ---
 async function confirmPayment(p) {
-  if (!confirm('Konfirmasi pembayaran ini? Invoice akan berstatus lunas.')) return
+  if (!(await confirmDialog('Invoice akan berstatus lunas dan notifikasi terkirim ke orang tua.', { title: 'Konfirmasi pembayaran ini?', confirmText: 'Ya, Konfirmasi' }))) return
   busyId.value = p.id
   try {
     await api.post(`/payments/${p.id}/confirm`)
+    toast.success('Pembayaran dikonfirmasi lunas.')
     await load()
   } catch (err) {
-    alert(errMsg(err, 'Gagal mengonfirmasi pembayaran.'))
+    toast.error(errMsg(err, 'Gagal mengonfirmasi pembayaran.'))
   } finally {
     busyId.value = null
+  }
+}
+
+const refundModal = reactive({ open: false, inv: null, amount: 0, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
+function openRefund(inv) {
+  const remaining = Math.max(0, Number(inv.amount || 0) - Number(inv.refunded_amount || 0))
+  Object.assign(refundModal, { open: true, inv, amount: remaining, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
+}
+async function submitRefund() {
+  refundModal.saving = true
+  refundModal.error = ''
+  try {
+    await api.post(`/invoices/${refundModal.inv.id}/refund`, {
+      amount: Number(refundModal.amount),
+      method: refundModal.method,
+      reference_no: refundModal.reference_no.trim() || null,
+      reason: refundModal.reason.trim(),
+    })
+    refundModal.open = false
+    toast.success('Refund berhasil dicatat & Net Income diperbarui.')
+    await load()
+  } catch (err) {
+    refundModal.error = errMsg(err, 'Gagal memproses refund.')
+  } finally {
+    refundModal.saving = false
   }
 }
 
@@ -155,6 +183,7 @@ onMounted(load)
         <option value="unpaid">Belum lunas</option>
         <option value="paid">Lunas</option>
         <option value="void">Dibatalkan</option>
+        <option value="refunded">Dikembalikan (Refund)</option>
         <option value="">Semua</option>
       </select>
     </div>
@@ -190,6 +219,8 @@ onMounted(load)
 
         <div class="flex flex-wrap items-baseline gap-x-space-lg gap-y-1 font-body-sm text-body-sm text-on-surface-variant">
           <span class="font-headline-sm text-headline-sm font-bold text-on-surface">{{ formatRupiah(inv.amount) }}</span>
+          <span v-if="inv.voucher_code && inv.discount_amount > 0" class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">Promo {{ inv.voucher_code }} (-{{ formatRupiah(inv.discount_amount) }})</span>
+          <span v-if="inv.refunded_amount > 0" class="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-semibold text-purple-800">Refund: {{ formatRupiah(inv.refunded_amount) }}</span>
           <span>Jatuh tempo {{ formatDate(inv.due_date) }}</span>
           <span v-if="inv.paid_at">Lunas {{ formatDate(inv.paid_at) }}</span>
         </div>
@@ -225,6 +256,14 @@ onMounted(load)
             @click="downloadReceipt(inv)"
           >
             Unduh Kuitansi
+          </button>
+          <button
+            v-if="canConfirm"
+            type="button"
+            class="rounded-xl border border-purple-300 bg-purple-50 px-space-md py-2 font-label-lg text-label-lg text-purple-800 hover:bg-purple-100"
+            @click="openRefund(inv)"
+          >
+            Refund / Pengembalian
           </button>
         </div>
 
@@ -263,6 +302,31 @@ onMounted(load)
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Modal refund invoice -->
+    <div v-if="refundModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm" @click.self="refundModal.open = false">
+      <form class="w-full max-w-md rounded-2xl bg-surface-container-lowest shadow-xl" @submit.prevent="submitRefund">
+        <div class="border-b border-surface-container p-space-lg">
+          <h3 class="font-headline-sm font-bold text-on-surface">Proses Refund / Credit Note</h3>
+          <p class="text-xs text-on-surface-variant">{{ refundModal.inv?.number }} • {{ refundModal.inv?.student_name }}</p>
+        </div>
+        <div class="flex flex-col gap-space-sm p-space-lg">
+          <label :class="labelCls">Nominal Refund (Rp)</label>
+          <input v-model.number="refundModal.amount" type="number" min="1000" required :class="inputCls" />
+          <label :class="labelCls">Metode Pengembalian</label>
+          <select v-model="refundModal.method" :class="inputCls"><option value="transfer">Transfer Bank</option><option value="tunai">Tunai</option><option value="midtrans">Midtrans</option></select>
+          <label :class="labelCls">No. Referensi Transfer (opsional)</label>
+          <input v-model="refundModal.reference_no" :class="inputCls" />
+          <label :class="labelCls">Alasan Refund (wajib)</label>
+          <textarea v-model="refundModal.reason" rows="2" required :class="inputCls"></textarea>
+          <p v-if="refundModal.error" class="text-xs text-error">{{ refundModal.error }}</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="rounded-xl border border-outline-variant px-4 py-2 text-xs font-bold" @click="refundModal.open = false">Batal</button>
+            <button type="submit" :disabled="refundModal.saving" class="rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Proses Refund</button>
+          </div>
+        </div>
+      </form>
     </div>
 
     <!-- Modal alasan (tolak pembayaran / batalkan invoice) -->

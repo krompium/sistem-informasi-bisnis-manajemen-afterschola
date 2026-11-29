@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\HotIssue;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class HotIssuePolicy
 {
@@ -12,9 +13,11 @@ class HotIssuePolicy
         return true; // semua role login boleh melihat hot issue aktif miliknya
     }
 
-    public function view(User $user, HotIssue $hotIssue): bool
+    public function view(User $user, HotIssue $hotIssue): Response
     {
-        return true;
+        return HotIssue::visibleTo($user)->whereKey($hotIssue->id)->exists()
+            ? Response::allow()
+            : Response::denyAsNotFound();
     }
 
     public function create(User $user): bool
@@ -22,19 +25,25 @@ class HotIssuePolicy
         return $user->can('manage hot issues');
     }
 
-    public function update(User $user, HotIssue $hotIssue): bool
+    public function update(User $user, HotIssue $hotIssue): Response
     {
-        return $user->can('manage hot issues');
+        if (! $user->can('manage hot issues')) {
+            return Response::deny();
+        }
+
+        return HotIssue::manageableBy($user)->whereKey($hotIssue->id)->exists()
+            ? Response::allow()
+            : Response::denyAsNotFound();
     }
 
-    public function delete(User $user, HotIssue $hotIssue): bool
+    public function delete(User $user, HotIssue $hotIssue): Response
     {
-        return $user->can('manage hot issues');
+        return $this->update($user, $hotIssue);
     }
 
-    // Menutup popup untuk diri sendiri — semua role boleh.
-    public function dismiss(User $user, HotIssue $hotIssue): bool
+    // Dismiss popup for self — only for hot issues visible within user's scope (otherwise 404).
+    public function dismiss(User $user, HotIssue $hotIssue): Response
     {
-        return true;
+        return $this->view($user, $hotIssue);
     }
 }

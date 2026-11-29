@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\BranchRoom;
 use App\Models\ClassGroup;
 use App\Models\ClassSession;
 use App\Models\User;
@@ -10,10 +11,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-/** Buat/ubah sesi kelas reguler (Modul 6c, MGT-34). Kelas tidak bisa dipindah setelah sesi dibuat. */
+/** Create/update regular class session with BR-12 trainer clash check + physical branch room clash check. */
 class SaveClassSessionRequest extends FormRequest
 {
-    // Otorisasi sebelum validasi: kelas atau sesi di luar scope user harus 404, bukan 422.
     public function authorize(): bool
     {
         if ($session = $this->route('class_session')) {
@@ -29,6 +29,7 @@ class SaveClassSessionRequest extends FormRequest
     {
         $session = $this->route('class_session');
         $group = $session?->classGroup ?? ClassGroup::find($this->input('class_group_id'));
+        $isOnline = $this->input('mode') === 'online';
 
         $rules = [
             'date' => ['required', 'date_format:Y-m-d'],
@@ -36,7 +37,14 @@ class SaveClassSessionRequest extends FormRequest
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'meeting_no' => ['required', 'integer', 'min:1', 'max:200'],
             'mode' => ['required', Rule::in(['onsite', 'online'])],
-            // Pelaksana boleh trainer yang tidak ditugaskan ke kelas: itulah trainer pengganti (MGT-36, versi minimal).
+            'branch_room_id' => $isOnline ? ['prohibited'] : ['nullable', 'integer', function (string $attr, mixed $value, \Closure $fail) use ($group) {
+                $room = BranchRoom::where('is_active', true)->find($value);
+                if (! $room) {
+                    $fail('Ruangan tidak ditemukan atau nonaktif.');
+                } elseif ($group && (int) $room->branch_id !== (int) $group->branch_id) {
+                    $fail('Ruangan bukan milik cabang kelas ini.');
+                }
+            }],
             'trainer_id' => [
                 'bail', 'required', 'integer',
                 function (string $attribute, mixed $value, \Closure $fail) use ($group) {
@@ -63,10 +71,10 @@ class SaveClassSessionRequest extends FormRequest
         return [
             'class_group_id.exists' => 'Kelas tidak ditemukan atau sudah diarsipkan.',
             'end_time.after' => 'Jam selesai harus setelah jam mulai.',
+            'branch_room_id.prohibited' => 'Sesi online tidak memerlukan ruangan fisik.',
         ];
     }
 
-    // Bentrok dicek setelah semua isian valid. BR-12: satu trainer tidak boleh punya dua sesi yang jamnya beririsan.
     public function after(): array
     {
         return [function (Validator $validator) {
@@ -74,8 +82,6 @@ class SaveClassSessionRequest extends FormRequest
                 return;
             }
 
-            // Dibandingkan di PHP (jam "HH:MM"): kolom time tersimpan beda format di tiap database, dan baris
-            // seorang trainer pada satu hari hanya segelintir. Sesi cabang lain dan sesi sekolah ikut dihitung.
             $clash = ClassSession::where('trainer_id', $this->integer('trainer_id'))
                 ->whereDate('date', $this->input('date'))
                 ->whereNotNull('start_time')->whereNotNull('end_time')
@@ -86,6 +92,20 @@ class SaveClassSessionRequest extends FormRequest
 
             if ($clash) {
                 $validator->errors()->add('trainer_id', 'Trainer sudah memiliki sesi lain pada jam tersebut.');
+            }
+
+            if ($this->filled('branch_room_id')) {
+                $roomClash = ClassSession::where('branch_room_id', $this->integer('branch_room_id'))
+                    ->whereDate('date', $this->input('date'))
+                    ->whereNotNull('start_time')->whereNotNull('end_time')
+                    ->when($this->route('class_session'), fn ($q, $session) => $q->whereKeyNot($session->id))
+                    ->get(['start_time', 'end_time'])
+                    ->contains(fn (ClassSession $other) => substr($other->start_time, 0, 5) < $this->input('end_time')
+                        && substr($other->end_time, 0, 5) > $this->input('start_time'));
+
+                if ($roomClash) {
+                    $validator->errors()->add('branch_room_id', 'Ruangan/lab sudah dipakai kelas lain pada jam tersebut.');
+                }
             }
         }];
     }

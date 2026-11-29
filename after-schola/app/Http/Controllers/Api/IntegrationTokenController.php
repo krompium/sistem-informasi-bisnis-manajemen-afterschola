@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreIntegrationTokenRequest;
 use App\Http\Resources\IntegrationTokenResource;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -16,10 +17,12 @@ class IntegrationTokenController extends Controller
 {
     private const PREFIX = 'integration:';
 
-    public function index()
+    public function index(Request $request)
     {
-        return IntegrationTokenResource::collection($this->integrationTokens()->with('tokenable:id,name,email')->latest('id')->get())
-            ->additional(['service_accounts' => User::role('finance')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email'])]);
+        $actor = $request->user();
+
+        return IntegrationTokenResource::collection($this->integrationTokens($actor)->with('tokenable:id,name,email')->latest('id')->get())
+            ->additional(['service_accounts' => User::visibleTo($actor)->role('finance')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email'])]);
     }
 
     public function store(StoreIntegrationTokenRequest $request)
@@ -33,15 +36,22 @@ class IntegrationTokenController extends Controller
             ->response()->setStatusCode(201);
     }
 
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
-        $this->integrationTokens()->findOrFail($id)->delete();
+        $this->integrationTokens($request->user())->findOrFail($id)->delete();
 
         return response()->noContent();
     }
 
-    private function integrationTokens()
+    private function integrationTokens(User $actor)
     {
-        return PersonalAccessToken::where('name', 'like', self::PREFIX.'%')->where('abilities', 'not like', '%"*"%');
+        $query = PersonalAccessToken::where('name', 'like', self::PREFIX.'%')->where('abilities', 'not like', '%"*"%');
+
+        if (! $actor->hasAllBranches()) {
+            $query->where('tokenable_type', User::class)
+                ->whereIn('tokenable_id', User::visibleTo($actor)->select('users.id'));
+        }
+
+        return $query;
     }
 }

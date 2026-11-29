@@ -18,11 +18,15 @@ import { useAuthStore } from '@/stores/auth'
 import BusinessDashboardView from '@/views/BusinessDashboardView.vue'
 import ReportsView from '@/views/portal/ReportsView.vue'
 import ChildDetailView from '@/views/portal/ChildDetailView.vue'
+import ForgotPasswordView from '@/views/public/ForgotPasswordView.vue'
 
 async function mountView(component, path, user, routePath = '/:p(.*)*') {
   const pinia = createPinia(); setActivePinia(pinia)
   const auth = useAuthStore(); auth.user = user; auth.token = 't'
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: routePath, component }] })
+  const routeList = routePath === '/:p(.*)*'
+    ? [{ path: routePath, component }]
+    : [{ path: routePath, component }, { path: '/:p(.*)*', component: { template: '<div />' } }]
+  const router = createRouter({ history: createMemoryHistory(), routes: routeList })
   router.push(path); await router.isReady()
   const wrapper = mount(component, { global: { plugins: [pinia, router] } })
   await flushPromises()
@@ -90,5 +94,37 @@ describe('ChildDetailView (perpanjangan)', () => {
     const w = await mountView(ChildDetailView, '/portal/anak/7', { name: 'Ortu', roles: ['parent'], permissions: [] }, '/portal/anak/:id')
     expect(w.text()).not.toContain('Lihat raport')
     expect(w.text()).not.toContain('Ajukan perpanjangan')
+  })
+})
+
+describe('ForgotPasswordView', () => {
+  it('mengirim email ke /forgot-password dan menampilkan konfirmasi', async () => {
+    const pinia = createPinia(); setActivePinia(pinia)
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'landing', component: { template: '<div />' } },
+        { path: '/login', name: 'login', component: { template: '<div />' } },
+        { path: '/forgot-password', name: 'public.forgot-password', component: ForgotPasswordView },
+      ],
+    })
+    router.push('/forgot-password'); await router.isReady()
+    const w = mount(ForgotPasswordView, { global: { plugins: [pinia, router] } })
+    await w.find('input[type="email"]').setValue('ortu@example.com')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/forgot-password', { email: 'ortu@example.com' })
+    expect(w.text()).toContain('Cek email Anda')
+  })
+})
+
+describe('useAuthStore (role finance)', () => {
+  it('mengarahkan role finance ke /management/invoice dan mengizinkan area management', () => {
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.user = { name: 'Keuangan', roles: ['finance'], permissions: ['manage invoices'] }
+    expect(auth.isFinance).toBe(true)
+    expect(auth.canAccessManagement).toBe(true)
+    expect(auth.homeRoute).toBe('/management/invoice')
   })
 })

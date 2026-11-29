@@ -2,10 +2,12 @@
 // Form publik pendaftaran trial (Modul 2, PUB-03..05). Tanpa login.
 // POST /api/public/trial-registrations: memesan slot, membuat akun orang tua, dan mengirim email
 // konfirmasi berisi tautan atur password. Slot dan program dipilih dari /api/public/*.
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import api from '@/lib/api'
+import api, { STORAGE_TOKEN_KEY } from '@/lib/api'
+import { downloadTrialIcs } from '@/lib/calendarIcs'
 import { formatStamp } from '@/lib/format'
+import TurnstileWidget from '@/components/TurnstileWidget.vue'
 
 const route = useRoute()
 const loadingPrograms = ref(true)
@@ -15,6 +17,8 @@ const loadingSlots = ref(false)
 
 const saving = ref(false)
 const result = ref(null) // data lead dari respons 201; menandai pendaftaran terkirim
+const turnstileToken = ref('')
+const hasLoggedInToken = computed(() => typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_TOKEN_KEY))
 const formError = ref('')
 const fieldErrors = ref({})
 
@@ -58,11 +62,26 @@ async function loadSlots() {
   try {
     const { data } = await api.get('/public/trial-slots', { params: { program_id: form.program_id } })
     slots.value = data.data ?? []
+    const wantedSlot = Number(route.query.slot)
+    if (wantedSlot && slots.value.some((s) => s.id === wantedSlot)) {
+      form.trial_slot_id = wantedSlot
+    }
   } catch (err) {
     slots.value = []
   } finally {
     loadingSlots.value = false
   }
+}
+
+function saveTrialCalendar() {
+  if (!result.value?.trial_slot?.starts_at) return
+  downloadTrialIcs({
+    id: result.value.id || Date.now(),
+    childName: result.value.name || form.name,
+    programName: result.value.trial_slot.program,
+    branchName: result.value.trial_slot.branch,
+    startsAt: result.value.trial_slot.starts_at,
+  })
 }
 
 async function submit() {
@@ -79,6 +98,7 @@ async function submit() {
       origin_school: form.origin_school,
       trial_slot_id: form.trial_slot_id,
       consent: form.consent,
+      cf_turnstile_response: turnstileToken.value || undefined,
     })
     result.value = data.data ?? data
   } catch (err) {
@@ -129,6 +149,23 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
           Kami mengirim konfirmasi ke <b>{{ result.parent_email }}</b>. Buka email tersebut dan klik
           "Atur Password" untuk mengaktifkan akun orang tua.
         </p>
+        <div class="flex w-full flex-col gap-2 pt-2 sm:flex-row sm:justify-center">
+          <button
+            v-if="result.trial_slot?.starts_at"
+            type="button"
+            class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            @click="saveTrialCalendar"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">event_available</span>
+            <span>Simpan ke Kalender (.ics)</span>
+          </button>
+          <RouterLink
+            :to="{ name: 'login' }"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Masuk Portal Orang Tua
+          </RouterLink>
+        </div>
       </div>
 
       <!-- Form -->
@@ -139,6 +176,11 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
             Isi data di bawah untuk mencoba kelas After Schola secara gratis.
             Sudah punya akun? <RouterLink :to="{ name: 'login' }" class="font-semibold text-blue-700 hover:underline">Masuk</RouterLink>
           </p>
+        </div>
+
+        <div v-if="hasLoggedInToken" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+          <span>Anda sudah masuk ke akun. Daftarkan anak langsung dari Portal Orang Tua tanpa mengisi ulang data orang tua.</span>
+          <RouterLink to="/portal" class="rounded-full bg-[#1D4ED8] px-3.5 py-1.5 font-bold text-white hover:bg-blue-700">Ke Portal Orang Tua</RouterLink>
         </div>
 
         <p v-if="formError" class="flex items-center gap-2 rounded-lg bg-error-container px-3 py-2 text-sm text-on-error-container">
@@ -210,15 +252,19 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
             </option>
           </select>
           <span v-if="fieldErrors.trial_slot_id" class="font-body-sm text-xs text-error">{{ fieldErrors.trial_slot_id[0] }}</span>
+          <div v-if="!loadingSlots && !slots.length" class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+            <span>Slot trial untuk program ini sedang penuh. Ingin diprioritaskan saat jadwal dibuka?</span>
+            <RouterLink :to="{ name: 'public.waitlist', query: { program: form.program_id } }" class="rounded-full bg-amber-400 px-3.5 py-1.5 font-bold text-[#0B2A5B] hover:bg-amber-300">Gabung Waitlist</RouterLink>
+          </div>
         </label>
 
         <label class="mt-2 flex items-start gap-2">
           <input v-model="form.consent" type="checkbox" class="mt-1 h-4 w-4" />
           <span class="font-body-sm text-sm text-slate-600">
-            Saya menyetujui penggunaan data pribadi saya dan anak saya oleh After Schola untuk keperluan
-            pendaftaran dan pembelajaran.
+            Saya menyetujui <RouterLink to="/kebijakan-privasi" class="font-semibold text-blue-700 underline">Kebijakan Privasi (UU PDP)</RouterLink> dan <RouterLink to="/syarat-ketentuan" class="font-semibold text-blue-700 underline">Syarat &amp; Ketentuan</RouterLink> After Schola.
           </span>
         </label>
+        <TurnstileWidget v-model="turnstileToken" />
         <span v-if="fieldErrors.consent" class="-mt-2 font-body-sm text-xs text-error">{{ fieldErrors.consent[0] }}</span>
 
         <button

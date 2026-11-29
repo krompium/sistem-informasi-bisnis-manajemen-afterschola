@@ -10,13 +10,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'phone', 'password', 'is_active', 'branch_scope', 'subjects_taught', 'levels_taught', 'external_ref'])]
+#[Fillable(['name', 'email', 'google_id', 'avatar_url', 'phone', 'password', 'is_active', 'branch_scope', 'subjects_taught', 'levels_taught', 'external_ref'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -57,6 +58,11 @@ class User extends Authenticatable
     public function createdStudents(): HasMany
     {
         return $this->hasMany(Student::class, 'created_by');
+    }
+
+    public function employeeProfile(): HasOne
+    {
+        return $this->hasOne(EmployeeProfile::class);
     }
 	
 	public function teams(): BelongsToMany

@@ -75,4 +75,22 @@ describe('AppLayout menu per role', () => {
     const w = await render(person(['developer']), '/developer')
     for (const label of ['Dashboard', 'Proyek', 'Kalender']) expect(w.text()).toContain(label)
   })
+
+  it('finance: menu keuangan khusus dan badge Keuangan', async () => {
+    const perms = ['manage invoices', 'confirm payments', 'view finance reports', 'export trainer attendance']
+    const w = await render(person(['finance'], perms), '/management/invoice')
+    for (const label of ['Invoice & Pembayaran', 'Umur Piutang', 'Laporan Pemasukan', 'Rekap Absensi', 'Pengaturan Pembayaran', 'Keuangan']) {
+      expect(w.text()).toContain(label)
+    }
+    expect(w.text()).not.toContain('Manajemen Ekstrakurikuler')
+    expect(w.text()).not.toContain('Evaluasi Trial')
+  })
+
+  it('hr: menu khusus HR dan badge HR', async () => {
+    const w = await render(person(['hr'], ['manage employees']), '/hr')
+    for (const label of ['Dashboard HR', 'Direktori Karyawan', 'Departemen & Jabatan', 'HR']) {
+      expect(w.text()).toContain(label)
+    }
+    expect(w.text()).not.toContain('Evaluasi Trial')
+  })
 })

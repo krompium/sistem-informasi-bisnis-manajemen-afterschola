@@ -122,3 +122,16 @@ export function unwrap(payload) {
 
 export const formatRupiah = (n) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n ?? 0)
+
+// B-06 fix: Always compute current date/month in Asia/Jakarta (WIB) instead of UTC toISOString().
+export function todayWib() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  } catch {
+    return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10)
+  }
+}
+
+export function currentMonthWib() {
+  return todayWib().slice(0, 7)
+}
