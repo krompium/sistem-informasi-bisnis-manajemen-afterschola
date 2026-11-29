@@ -13,12 +13,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+
         $middleware->alias([
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
             'full.token' => \App\Http\Middleware\DenyScopedTokens::class,
+            'student.token' => \App\Http\Middleware\AuthenticateStudentPortal::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

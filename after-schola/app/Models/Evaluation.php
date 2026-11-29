@@ -55,4 +55,9 @@ class Evaluation extends Model
 
         return $query->where('evaluations.evaluator_id', $user->id);
     }
+
+    public function progressReport(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ProgressReport::class);
+    }
 }

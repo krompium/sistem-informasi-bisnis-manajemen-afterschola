@@ -23,4 +23,16 @@ class ManagementDashboardController extends Controller
     {
         return response()->json(['data' => DashboardMetrics::fromRequest($request)->panel()]);
     }
+
+    public function trends(IncomeReportRequest $request)
+    {
+        $months = $request->integer('months', 6);
+
+        return response()->json(['data' => DashboardMetrics::fromRequest($request)->trends($months)]);
+    }
+
+    public function alerts(IncomeReportRequest $request)
+    {
+        return response()->json(['data' => DashboardMetrics::fromRequest($request)->alerts()]);
+    }
 }

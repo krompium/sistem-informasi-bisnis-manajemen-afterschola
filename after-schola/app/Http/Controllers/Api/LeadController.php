@@ -10,6 +10,8 @@ use App\Models\Lead;
 use App\Models\TrialSlot;
 use App\Models\User;
 use App\Notifications\TrialRegisteredNotification;
+use App\Support\QontakWhatsAppService;
+use App\Support\TurnstileVerifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -45,8 +47,9 @@ class LeadController extends Controller
     }
 
     // Form trial publik (PUB-03..05): memesan slot, membuat akun Orangtua dan lead dalam satu transaksi.
-    public function store(StoreLeadRequest $request)
+    public function store(StoreLeadRequest $request, TurnstileVerifier $turnstile)
     {
+        $turnstile->verify($request);
         $data = $request->validated();
 
         [$lead, $parent] = DB::transaction(function () use ($data) {
@@ -90,6 +93,25 @@ class LeadController extends Controller
             $parent->notify(new TrialRegisteredNotification($lead, Password::createToken($parent)));
         } catch (\Throwable $e) {
             Log::error('Gagal mengirim konfirmasi pendaftaran trial.', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+        }
+
+        try {
+            if ($parent->phone) {
+                $lead->loadMissing('trialSlot.program', 'trialSlot.branch');
+                $prog = $lead->trialSlot?->program?->name ?? 'After Schola';
+                $branch = $lead->trialSlot?->branch?->name ?? 'Cabang';
+                $time = $lead->trialSlot?->starts_at?->copy()->setTimezone(config('app.display_timezone'))->format('d/m/Y H:i') ?? '';
+                app(QontakWhatsAppService::class)->send(
+                    $parent->phone,
+                    $parent->name,
+                    'trial_registered',
+                    "Halo {$parent->name}, pendaftaran trial {$lead->name} untuk program {$prog} ({$branch}) pada {$time} WIB berhasil tercatat.",
+                    $lead->branch_id,
+                    $parent,
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim WhatsApp konfirmasi trial.', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
         }
     }
 }

@@ -4,6 +4,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
+import { toast } from '@/lib/feedback'
 import { formatStamp, unwrap } from '@/lib/format'
 
 const STATUS_LABEL = { leads: 'Belum dijadwalkan', trial_scheduled: 'Trial terjadwal', not_continued: 'Tidak lanjut' }
@@ -25,6 +26,38 @@ const editing = ref(null) // lead yang catatannya sedang diubah
 const note = ref('')
 const saving = ref(false)
 const formError = ref('')
+
+const activeTab = ref('leads')
+const waitlists = ref([])
+const loadingWaitlists = ref(false)
+const WAITLIST_STATUSES = ['waiting', 'contacted', 'converted', 'cancelled']
+
+async function loadWaitlists() {
+  loadingWaitlists.value = true
+  try {
+    const { data } = await api.get('/trial-waitlists', { params: { branch_id: filters.branch_id || undefined } })
+    waitlists.value = unwrap(data)
+  } catch {
+    waitlists.value = []
+  } finally {
+    loadingWaitlists.value = false
+  }
+}
+
+async function updateWaitlist(w) {
+  try {
+    await api.put('/trial-waitlists/' + w.id, { status: w.status, notes: w.notes || null })
+    toast.success('Status waitlist ' + w.child_name + ' diperbarui.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal memperbarui waitlist.'))
+  }
+}
+
+function waUrlForWaitlist(w) {
+  const digits = String(w.parent_phone || '').replace(/\D/g, '').replace(/^0/, '62')
+  const text = `Halo ${w.parent_name}, jadwal trial baru untuk program ${w.program?.name || 'After Schola'} (${w.child_name}) sudah tersedia! Apakah berkenan kami bantu daftarkan?`
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+}
 
 const exporting = ref(false)
 const exportError = ref('')
@@ -136,6 +169,33 @@ onMounted(() => {
 
     <p v-if="exportError" class="mb-space-sm rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container">{{ exportError }}</p>
 
+    <div class="mb-space-md grid grid-cols-2 gap-space-xs sm:w-96">
+      <button type="button" :class="['min-h-[42px] rounded-xl font-label-md font-bold', activeTab === 'leads' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="activeTab = 'leads'">Calon &amp; Leads</button>
+      <button type="button" :class="['min-h-[42px] rounded-xl font-label-md font-bold', activeTab === 'waitlist' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="activeTab = 'waitlist'; loadWaitlists()">Waitlist ({{ waitlists.length }})</button>
+    </div>
+
+    <section v-if="activeTab === 'waitlist'" class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
+      <p v-if="loadingWaitlists" class="text-sm text-on-surface-variant">Memuat daftar tunggu…</p>
+      <p v-else-if="!waitlists.length" class="text-sm text-on-surface-variant">Belum ada pendaftar di daftar tunggu (waitlist).</p>
+      <div v-for="w in waitlists" :key="w.id" class="flex flex-col gap-2 border-b border-surface-container pb-space-sm last:border-0">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="font-label-lg font-bold text-on-surface">{{ w.child_name }} ({{ w.education_level?.toUpperCase() }}) • {{ w.program?.name }}</p>
+            <p class="text-xs text-on-surface-variant">Wali: {{ w.parent_name }} • {{ w.parent_phone }} • {{ w.branch?.name || 'Cabang fleksibel' }}<template v-if="w.preferred_schedule"> • Preferensi: {{ w.preferred_schedule }}</template></p>
+          </div>
+          <a :href="waUrlForWaitlist(w)" target="_blank" rel="noopener" class="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700">Follow-up WA</a>
+        </div>
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <select v-model="w.status" class="min-h-[38px] rounded-lg border border-outline-variant bg-white px-2 text-xs" @change="updateWaitlist(w)">
+            <option v-for="st in WAITLIST_STATUSES" :key="st" :value="st">{{ st }}</option>
+          </select>
+          <input v-model="w.notes" placeholder="Catatan follow-up..." class="min-h-[38px] rounded-lg border border-outline-variant bg-white px-3 text-xs" />
+          <button type="button" class="min-h-[38px] rounded-lg border border-outline-variant px-3 text-xs font-bold text-primary hover:bg-surface-container-low" @click="updateWaitlist(w)">Simpan Catatan</button>
+        </div>
+      </div>
+    </section>
+
+    <template v-else>
     <div class="mb-space-md flex flex-wrap items-center gap-space-sm">
       <select v-model="filters.status" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2 font-body-md text-body-md text-on-surface">
         <option value="">Semua status</option>
@@ -192,6 +252,8 @@ onMounted(() => {
       <span class="font-body-sm text-body-sm text-on-surface-variant">Halaman {{ meta.current_page }} dari {{ meta.last_page }}</span>
       <button class="rounded-lg px-space-sm py-1.5 font-label-md text-label-md text-primary hover:bg-surface-container disabled:opacity-40" :disabled="page >= meta.last_page" @click="page++; load()">Berikutnya</button>
     </div>
+
+    </template>
 
     <!-- Modal catatan -->
     <div v-if="editing" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm" @click.self="editing = null">

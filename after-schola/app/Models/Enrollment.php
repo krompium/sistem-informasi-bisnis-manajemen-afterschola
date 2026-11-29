@@ -9,13 +9,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Keanggotaan siswa di sebuah kelas reguler (PRD "enrollment"). Beda dari EnrollmentDecision (keputusan trial). */
 class Enrollment extends Model
 {
-    protected $fillable = ['class_group_id', 'student_id', 'start_date', 'end_date', 'status', 'level_override_reason'];
+    protected $fillable = ['class_group_id', 'student_id', 'start_date', 'end_date', 'status', 'sessions_quota', 'sessions_used', 'quota_alerted_at', 'level_override_reason'];
 
     protected function casts(): array
     {
         return [
             'start_date' => 'date',
             'end_date' => 'date',
+            'sessions_quota' => 'integer',
+            'sessions_used' => 'integer',
+            'quota_alerted_at' => 'datetime',
         ];
     }
 

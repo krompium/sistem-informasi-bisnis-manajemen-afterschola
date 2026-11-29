@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '@/lib/api'
 import { toast } from '@/lib/feedback'
-import { formatRupiah, formatStamp } from '@/lib/format'
+import { formatDateShort, formatRupiah, formatStamp } from '@/lib/format'
 import JourneyStepper from './JourneyStepper.vue'
 import { errMsg, inputCls, labelCls, scoreBadge, toneOf } from './portalCommon'
 
@@ -19,6 +19,41 @@ const declining = ref(false)
 const reason = ref('')
 const confirmingRenewal = ref(false)
 const renewError = ref('')
+const journal = ref(null)
+const journalTab = ref('notes')
+const rescheduleOpen = ref(false)
+const rescheduleSlots = ref([])
+const rescheduleSlotId = ref('')
+const rescheduleBusy = ref(false)
+const ATT_LABEL = { hadir: 'Hadir', izin: 'Izin', sakit: 'Sakit', alpha: 'Alpha' }
+const ATT_TONE = { hadir: 'bg-emerald-100 text-emerald-800', izin: 'bg-blue-100 text-blue-800', sakit: 'bg-amber-100 text-amber-800', alpha: 'bg-red-100 text-red-700' }
+
+async function openReschedule() {
+  rescheduleOpen.value = true
+  rescheduleSlotId.value = ''
+  rescheduleSlots.value = []
+  try {
+    const { data } = await api.get('/public/trial-slots', { params: { program_id: child.value.program?.id } })
+    rescheduleSlots.value = data.data ?? []
+  } catch {
+    rescheduleSlots.value = []
+  }
+}
+
+async function submitReschedule() {
+  if (!rescheduleSlotId.value) return
+  rescheduleBusy.value = true
+  try {
+    await api.post('/parent/children/' + route.params.id + '/reschedule', { trial_slot_id: Number(rescheduleSlotId.value) })
+    toast.success('Jadwal trial berhasil dipindahkan!')
+    rescheduleOpen.value = false
+    await load()
+  } catch (err) {
+    toast.error(errMsg(err, 'Gagal menjadwalkan ulang trial.'))
+  } finally {
+    rescheduleBusy.value = false
+  }
+}
 
 const SCORE_LABELS = [
   ['enthusiasm', 'Antusiasme'],
@@ -45,9 +80,16 @@ const scoreBarWidth = (val) => Math.min(100, Math.max(0, ((Number(val) || 0) / 5
 async function load() {
   loading.value = true
   loadError.value = ''
+  journal.value = null
   try {
-    const { data } = await api.get(`/parent/children/${route.params.id}`)
+    const { data } = await api.get('/parent/children/' + route.params.id)
     child.value = data.data
+    if (child.value?.stage === 'aktif') {
+      // Load attendance streak and progress journal non-fatally so core child view still works.
+      api.get('/parent/children/' + route.params.id + '/learning-journal')
+        .then((res) => (journal.value = res.data.data))
+        .catch(() => {})
+    }
   } catch (err) {
     loadError.value = err.response?.status === 404 ? 'Data anak tidak ditemukan.' : errMsg(err, 'Gagal memuat data anak.')
   } finally {
@@ -125,12 +167,29 @@ onMounted(load)
           </span>
         </div>
 
-        <p v-if="!child.evaluation" class="font-body-md text-body-md text-on-surface-variant">
-          Trial dijadwalkan <b>{{ formatStamp(child.trial_starts_at) }}</b>. Hasil akan muncul di sini setelah trial dievaluasi pengajar.
-        </p>
-        <p v-else-if="!attended" class="font-body-md text-body-md text-on-surface-variant">
-          Anak tidak hadir saat trial, jadi belum ada hasil. Silakan hubungi kami untuk menjadwalkan ulang.
-        </p>
+        <form v-if="rescheduleOpen" class="mt-2 flex flex-col gap-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3" @submit.prevent="submitReschedule">
+          <label class="text-xs font-bold text-[#0B2A5B]">Pilih Slot Trial Pengganti</label>
+          <select v-model="rescheduleSlotId" required :class="inputCls">
+            <option value="" disabled>{{ rescheduleSlots.length ? 'Pilih slot baru…' : 'Belum ada slot tersedia' }}</option>
+            <option v-for="s in rescheduleSlots" :key="s.id" :value="s.id">{{ s.branch?.name }} • {{ formatStamp(s.starts_at) }} • sisa {{ s.remaining }}</option>
+          </select>
+          <div class="flex gap-2">
+            <button type="submit" :disabled="rescheduleBusy || !rescheduleSlotId" class="min-h-[40px] rounded-xl bg-primary-container px-4 text-xs font-bold text-on-primary disabled:opacity-60">Simpan Jadwal Baru</button>
+            <button type="button" class="min-h-[40px] rounded-xl border border-outline-variant bg-white px-3 text-xs" @click="rescheduleOpen = false">Batal</button>
+          </div>
+        </form>
+        <div v-if="!child.evaluation" class="flex flex-col gap-2">
+          <p class="font-body-md text-body-md text-on-surface-variant">
+            Trial dijadwalkan <b>{{ formatStamp(child.trial_starts_at) }}</b>. Hasil akan muncul di sini setelah trial dievaluasi pengajar.
+          </p>
+          <button type="button" class="min-h-[42px] self-start rounded-xl border border-primary/40 px-4 text-xs font-bold text-primary hover:bg-blue-50" @click="openReschedule">Jadwal Ulang Trial</button>
+        </div>
+        <div v-else-if="!attended" class="flex flex-col gap-2">
+          <p class="font-body-md text-body-md text-on-surface-variant">
+            Anak tidak hadir saat trial, jadi belum ada hasil. Anda dapat memilih jadwal trial baru di bawah ini.
+          </p>
+          <button type="button" class="min-h-[42px] self-start rounded-xl bg-primary-container px-4 text-xs font-bold text-on-primary" @click="openReschedule">Jadwal Ulang Trial</button>
+        </div>
         <template v-else>
           <div class="grid gap-space-xs sm:grid-cols-2">
             <div v-for="[key, label] in SCORE_LABELS" :key="key" class="flex flex-col gap-1.5 rounded-xl bg-surface-container-low px-space-md py-space-sm">
@@ -210,6 +269,87 @@ onMounted(load)
         </RouterLink>
 
         <p v-if="actionError" class="rounded-lg bg-error-container px-space-sm py-2 font-body-sm text-on-error-container">{{ actionError }}</p>
+      </section>
+
+      <section v-if="child.stage === 'aktif' && journal" class="mt-space-md flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-space-xs">
+          <div>
+            <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Jurnal Belajar &amp; Kehadiran</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">Rekam jejak kehadiran dan catatan trainer tiap sesi.</p>
+          </div>
+          <span
+            v-if="journal.summary.current_streak > 0"
+            class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 font-label-sm text-label-sm font-bold text-amber-800"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">local_fire_department</span>
+            <span>{{ journal.summary.current_streak }} sesi beruntun!</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-space-xs sm:grid-cols-3">
+          <div class="rounded-xl bg-surface-container-low px-space-md py-space-sm">
+            <span class="font-label-sm text-label-sm text-on-surface-variant">Tingkat kehadiran</span>
+            <p class="font-headline-md text-headline-md font-bold text-primary">
+              {{ journal.summary.attendance_rate !== null ? journal.summary.attendance_rate + '%' : '–' }}
+            </p>
+            <span class="font-body-sm text-body-sm text-on-surface-variant">{{ journal.summary.present_count }} dari {{ journal.summary.total_sessions }} sesi</span>
+          </div>
+          <div class="rounded-xl bg-surface-container-low px-space-md py-space-sm">
+            <span class="font-label-sm text-label-sm text-on-surface-variant">Rekor hadir beruntun</span>
+            <p class="font-headline-md text-headline-md font-bold text-amber-700">{{ journal.summary.best_streak }} sesi</p>
+            <span class="font-body-sm text-body-sm text-on-surface-variant">Saat ini: {{ journal.summary.current_streak }} sesi</span>
+          </div>
+          <div class="rounded-xl bg-surface-container-low px-space-md py-space-sm">
+            <span class="font-label-sm text-label-sm text-on-surface-variant">Catatan trainer</span>
+            <p class="font-headline-md text-headline-md font-bold text-on-surface">{{ journal.progress_notes.length }}</p>
+            <span class="font-body-sm text-body-sm text-on-surface-variant">Observasi perkembangan</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-space-xs">
+          <button type="button" :class="['min-h-[44px] rounded-xl font-label-lg text-label-lg', journalTab === 'notes' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="journalTab = 'notes'">
+            Catatan Progres ({{ journal.progress_notes.length }})
+          </button>
+          <button type="button" :class="['min-h-[44px] rounded-xl font-label-lg text-label-lg', journalTab === 'attendance' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="journalTab = 'attendance'">
+            Riwayat Hadir ({{ journal.attendances.length }})
+          </button>
+        </div>
+
+        <div v-if="journalTab === 'notes'" class="flex flex-col gap-space-xs">
+          <p v-if="!journal.progress_notes.length" class="rounded-xl bg-surface-container-low px-space-md py-space-md font-body-md text-body-md text-on-surface-variant">
+            Belum ada catatan progres dari trainer.
+          </p>
+          <div v-for="n in journal.progress_notes" :key="n.id" class="flex flex-col gap-1 rounded-xl border border-blue-100 bg-blue-50/40 px-space-md py-space-sm">
+            <div class="flex flex-wrap items-center justify-between gap-1 font-label-sm text-label-sm text-on-surface-variant">
+              <b class="text-primary">{{ n.class_group || 'Kelas' }} • Pertemuan {{ n.meeting_no }}</b>
+              <span>{{ formatDateShort(n.date) }}</span>
+            </div>
+            <p class="whitespace-pre-line font-body-md text-body-md text-on-surface">{{ n.note }}</p>
+            <div v-if="n.project_title || n.attachment_url || n.project_url" class="mt-1 flex flex-wrap items-center gap-2 rounded-lg bg-white/90 p-2 text-xs">
+              <img v-if="n.attachment_url" :src="n.attachment_url" :alt="n.project_title || 'Karya anak'" class="h-14 w-14 rounded-lg object-cover" />
+              <div>
+                <p v-if="n.project_title" class="font-bold text-[#0B2A5B]">Karya: {{ n.project_title }}</p>
+                <a v-if="n.project_url" :href="n.project_url" target="_blank" rel="noopener" class="font-bold text-blue-700 underline">Lihat Demo Proyek →</a>
+              </div>
+            </div>
+            <span v-if="n.trainer" class="font-label-sm text-label-sm text-on-surface-variant">Trainer: {{ n.trainer }}</span>
+          </div>
+        </div>
+
+        <div v-else class="flex flex-col gap-space-xs">
+          <p v-if="!journal.attendances.length" class="rounded-xl bg-surface-container-low px-space-md py-space-md font-body-md text-body-md text-on-surface-variant">
+            Belum ada catatan kehadiran.
+          </p>
+          <div v-for="a in journal.attendances" :key="a.id" class="flex flex-wrap items-center justify-between gap-space-xs rounded-xl bg-surface-container-low px-space-md py-space-sm">
+            <div class="flex flex-col">
+              <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ formatDateShort(a.date) }} • Pertemuan {{ a.meeting_no }}</span>
+              <span class="font-body-sm text-body-sm text-on-surface-variant">{{ a.class_group }}<template v-if="a.note"> • {{ a.note }}</template></span>
+            </div>
+            <span :class="['rounded-full px-3 py-0.5 font-label-sm text-label-sm font-semibold', ATT_TONE[a.attendance_status] || (a.is_present ? ATT_TONE.hadir : ATT_TONE.alpha)]">
+              {{ ATT_LABEL[a.attendance_status] || (a.is_present ? 'Hadir' : 'Tidak hadir') }}
+            </span>
+          </div>
+        </div>
       </section>
 
       <section v-if="child.stage === 'aktif'" class="mt-space-md flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">

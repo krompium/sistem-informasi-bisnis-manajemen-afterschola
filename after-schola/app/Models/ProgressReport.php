@@ -5,11 +5,17 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 /** Raport satu evaluasi. Status: draft -> ditinjau -> terkirim (PRD BR-17). */
 class ProgressReport extends Model
 {
-    protected $fillable = ['evaluation_id', 'status', 'review_note', 'reviewed_by', 'sent_at'];
+    protected $fillable = ['evaluation_id', 'status', 'certificate_code', 'review_note', 'reviewed_by', 'sent_at'];
+
+    public static function generateCertificateCode(int $evaluationId): string
+    {
+        return 'AS-CERT-'.now()->format('Ym').'-'.$evaluationId.'-'.Str::upper(Str::random(5));
+    }
 
     protected function casts(): array
     {

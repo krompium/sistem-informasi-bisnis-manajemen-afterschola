@@ -9,6 +9,8 @@ use App\Models\ProgressReport;
 use App\Models\User;
 use App\Notifications\ReportReturnedNotification;
 use App\Notifications\ReportSentNotification;
+use App\Support\AuditLogger;
+use App\Support\QontakWhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
@@ -67,11 +69,32 @@ class ProgressReportController extends Controller
     {
         $this->authorize('view', $progressReport->evaluation); // sebelum aturan status: di luar cabang harus 404
         $this->leaveReview($progressReport, [
-            'status' => 'terkirim', 'review_note' => null, 'reviewed_by' => $request->user()->id, 'sent_at' => now(),
+            'status' => 'terkirim',
+            'certificate_code' => $progressReport->certificate_code ?: ProgressReport::generateCertificateCode($progressReport->evaluation_id),
+            'review_note' => null,
+            'reviewed_by' => $request->user()->id,
+            'sent_at' => now(),
         ]);
 
         $evaluation = $progressReport->evaluation->load('enrollment.student.parent', 'enrollment.classGroup');
-        $this->notify($evaluation->enrollment->student->parent, new ReportSentNotification($evaluation));
+        $parent = $evaluation->enrollment->student->parent;
+        $this->notify($parent, new ReportSentNotification($evaluation));
+
+        try {
+            if ($parent?->phone) {
+                $studentName = $evaluation->enrollment->student->name;
+                app(QontakWhatsAppService::class)->send(
+                    $parent->phone,
+                    $parent->name,
+                    'report_published',
+                    "Halo {$parent->name}, raport perkembangan {$studentName} periode {$evaluation->period} & sertifikat digital (kode: {$progressReport->certificate_code}) sudah terbit di Portal Orang Tua After Schola.",
+                    $evaluation->enrollment->classGroup?->branch_id,
+                    $parent,
+                );
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return new ProgressReportResource($progressReport->load(self::WITH));
     }
@@ -86,6 +109,35 @@ class ProgressReportController extends Controller
         $this->notify($evaluation->evaluator, new ReportReturnedNotification($evaluation, $data['note']));
 
         return new ProgressReportResource($progressReport->load(self::WITH));
+    }
+
+    /** Reopen a published report for correction with mandatory reason and audit log (MGT-52 / BR-17). */
+    public function reopen(Request $request, ProgressReport $progressReport)
+    {
+        $this->authorize('view', $progressReport->evaluation);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        if ($progressReport->status !== 'terkirim') {
+            throw ValidationException::withMessages(['status' => ['Hanya raport yang sudah terkirim yang dapat dibuka kembali.']]);
+        }
+
+        $progressReport->update([
+            'status' => 'draft',
+            'review_note' => '[Dibuka kembali] '.$data['reason'],
+            'reviewed_by' => $request->user()->id,
+        ]);
+
+        $eval = $progressReport->evaluation->load('enrollment.student:id,name', 'enrollment.classGroup:id,branch_id');
+        AuditLogger::record(
+            $request,
+            'progress_report.reopened',
+            'ProgressReport',
+            $progressReport->id,
+            "Membuka kembali raport {$eval->enrollment?->student?->name} ({$eval->period}): {$data['reason']}",
+            $eval->enrollment?->classGroup?->branch_id,
+        );
+
+        return new ProgressReportResource($progressReport->fresh()->load(self::WITH));
     }
 
     // Update bersyarat: dua klik "setujui" bersamaan tidak mengirim notifikasi dua kali.

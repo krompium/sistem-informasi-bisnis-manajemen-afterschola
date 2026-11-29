@@ -8,11 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Branch extends Model
 {
-    protected $fillable = ['name', 'code', 'address', 'is_active'];
+    protected $fillable = ['name', 'code', 'address', 'latitude', 'longitude', 'geofence_radius_meters', 'is_active'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'geofence_radius_meters' => 'integer',
+        ];
     }
 
     public function users(): BelongsToMany

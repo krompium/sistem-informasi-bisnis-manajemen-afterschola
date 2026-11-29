@@ -26,6 +26,8 @@ class InvoiceIssuer
         return Invoice::create([
             'registration_id' => $registration->id,
             'number' => Invoice::nextNumber($registration->branch?->code),
+            'subtotal' => $program->price,
+            'discount_amount' => 0,
             'amount' => $program->price,
             'due_date' => now()->addDays(PaymentSetting::current()->due_days)->toDateString(),
             'status' => 'unpaid',

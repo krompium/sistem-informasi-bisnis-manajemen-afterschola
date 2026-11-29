@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\IncomeReportRequest;
 use App\Http\Resources\InvoiceResource;
 use App\Models\Invoice;
+use App\Models\InvoiceRefund;
 use App\Support\IncomeReport;
 use Illuminate\Http\Request;
 
@@ -57,7 +58,23 @@ class FinanceReportController extends Controller
     public function income(IncomeReportRequest $request)
     {
         $report = IncomeReport::fromRequest($request);
+        $summary = $report->summary();
 
-        return response()->json(['data' => $report->summary() + ['options' => $report->options()]]);
+        $refundQuery = InvoiceRefund::visibleTo($request->user());
+        if ($request->filled('from')) $refundQuery->whereDate('refunded_at', '>=', $request->query('from'));
+        if ($request->filled('to')) $refundQuery->whereDate('refunded_at', '<=', $request->query('to'));
+        if ($request->filled('branch_id')) $refundQuery->where('branch_id', $request->integer('branch_id'));
+        if ($request->filled('program_id')) {
+            $pid = $request->integer('program_id');
+            $refundQuery->whereHas('invoice.registration', fn ($r) => $r->where('program_id', $pid));
+        }
+        $refundsTotal = round((float) $refundQuery->sum('amount'), 2);
+        $gross = (float) ($summary['total'] ?? $summary['total_income'] ?? 0);
+
+        return response()->json(['data' => $summary + [
+            'refunds_total' => $refundsTotal,
+            'net_income' => round($gross - $refundsTotal, 2),
+            'options' => $report->options(),
+        ]]);
     }
 }

@@ -21,5 +21,16 @@ class FunctionPermissions
         'manage users', 'manage branches', 'manage integrations',
         // Keuangan
         'confirm payments', 'manage invoices', 'export trainer attendance',
+        // HR & Payroll (Modul 11)
+        'manage employees', 'manage hr attendance', 'approve leaves', 'manage payroll', 'manage performance', 'manage recruitment',
+    ];
+
+    public const HR = [
+        'manage employees',
+        'manage hr attendance',
+        'approve leaves',
+        'manage payroll',
+        'manage performance',
+        'manage recruitment',
     ];
 }

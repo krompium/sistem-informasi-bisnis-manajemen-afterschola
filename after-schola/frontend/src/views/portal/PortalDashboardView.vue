@@ -1,7 +1,7 @@
 <script setup>
 // Beranda Orang Tua (ORT-02, ORT-03): daftar anak, status tiap anak, tindakan yang menunggu, tambah anak untuk trial.
 import { onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import api from '@/lib/api'
 import { downloadTrialIcs } from '@/lib/calendarIcs'
 import { toast } from '@/lib/feedback'
@@ -11,6 +11,14 @@ import JourneyStepper from './JourneyStepper.vue'
 import { ACTION_LABELS, actionTo, errMsg, inputCls, labelCls, toneOf } from './portalCommon'
 
 const auth = useAuthStore()
+const router = useRouter()
+const extras = ref({ students: [], quotas: [], makeup_credits: [] })
+const directOpen = ref(false)
+const directBusy = ref(false)
+const directError = ref('')
+const branches = ref([])
+const directForm = reactive({ student_name: '', education_level: 'sd', origin_school: '', program_id: '', branch_id: '', consent: false })
+const pinDraft = reactive({})
 const loading = ref(true)
 const children = ref([])
 const loadError = ref('')
@@ -32,6 +40,7 @@ async function load() {
     children.value = data.data
     // Banner notifikasi baru; gagal memuatnya tidak boleh mengganggu daftar anak.
     api.get('/notifications').then((res) => (unread.value = res.data.unread_count)).catch(() => {})
+    api.get('/parent/learning-extras').then((res) => (extras.value = res.data.data || { students: [], quotas: [], makeup_credits: [] })).catch(() => {})
   } catch (err) {
     loadError.value = errMsg(err, 'Gagal memuat data anak.')
   } finally {
@@ -96,6 +105,45 @@ function saveTrialToCalendar(child) {
     branchName: child.branch?.name,
     startsAt: child.trial_starts_at,
   })
+}
+
+async function openDirectForm() {
+  directOpen.value = true
+  adding.value = false
+  try {
+    const { data } = await api.get('/public/portal-summary')
+    if (!programs.value.length) programs.value = data.data?.programs || []
+    branches.value = data.data?.branches || []
+    if (branches.value.length && !directForm.branch_id) directForm.branch_id = branches.value[0].id
+  } catch { /* ignore */ }
+}
+
+async function submitDirectEnrollment() {
+  directBusy.value = true
+  directError.value = ''
+  try {
+    await api.post('/parent/direct-enrollments', { ...directForm, program_id: Number(directForm.program_id), branch_id: Number(directForm.branch_id) })
+    directOpen.value = false
+    toast.success('Pendaftaran langsung berhasil! Silakan selesaikan pembayaran instan via QRIS/VA.')
+    router.push('/portal/tagihan')
+  } catch (err) {
+    directError.value = errMsg(err, 'Gagal memproses pendaftaran langsung.')
+  } finally {
+    directBusy.value = false
+  }
+}
+
+async function saveStudentPin(s) {
+  const pin = String(pinDraft[s.id] || '').trim()
+  if (!/^[0-9]{6}$/.test(pin)) { toast.error('Masukkan tepat 6 angka untuk PIN anak.'); return }
+  try {
+    await api.put('/parent/students/' + s.id + '/portal-pin', { pin_enabled: true, pin })
+    pinDraft[s.id] = ''
+    toast.success('Portal Siswa aktif! Anak dapat login di /masuk-siswa dengan kode ' + s.student_code)
+    await load()
+  } catch (err) {
+    toast.error(errMsg(err, 'Gagal mengatur PIN portal siswa.'))
+  }
 }
 
 onMounted(load)
@@ -201,10 +249,55 @@ onMounted(load)
         </div>
       </div>
 
+      <!-- Ringkasan Kuota Sesi, Make-Up Credit & Akses Portal Siswa -->
+      <section v-if="extras.quotas.length || extras.makeup_credits.length || extras.students.length" class="mt-space-md flex flex-col gap-3 rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
+        <h2 class="font-headline-sm font-bold text-on-surface">Kuota Sesi, Make-Up Class &amp; Portal Belajar Anak</h2>
+        <div v-if="extras.quotas.length" class="grid gap-2 sm:grid-cols-2">
+          <div v-for="q in extras.quotas" :key="q.enrollment_id" class="rounded-xl bg-surface-container-low p-3 text-xs">
+            <div class="flex items-center justify-between"><b>{{ q.student_name }} • {{ q.program_name }}</b><span :class="q.needs_renewal ? 'rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900' : 'font-bold text-primary'">{{ q.sessions_used }}/{{ q.sessions_quota ?? '∞' }} sesi</span></div>
+            <p v-if="q.needs_renewal" class="mt-1 font-semibold text-amber-900">Sisa {{ q.sessions_remaining }} sesi — segera perpanjang di Detail Anak.</p>
+          </div>
+        </div>
+        <div v-if="extras.makeup_credits.length" class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+          <b>Kredit Kelas Pengganti (Make-Up):</b> {{ extras.makeup_credits.length }} kredit tersedia/terjadwal.
+        </div>
+        <div v-if="extras.students.length" class="flex flex-col gap-2 border-t border-surface-container pt-2">
+          <p class="text-xs font-semibold text-on-surface-variant">Aktifkan PIN 6 angka agar anak bisa login mandiri di <RouterLink to="/masuk-siswa" class="font-bold text-primary underline">/masuk-siswa</RouterLink> (khusus jadwal &amp; LMS, tanpa akses tagihan):</p>
+          <div v-for="s in extras.students" :key="s.id" class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="min-w-[180px] font-bold">{{ s.name }} (<code class="font-mono text-primary">{{ s.student_code }}</code>)</span>
+            <input v-model="pinDraft[s.id]" type="password" inputmode="numeric" maxlength="6" placeholder="PIN 6 angka" class="min-h-[38px] w-32 rounded-lg border border-outline-variant bg-white px-2.5 font-mono" />
+            <button type="button" class="min-h-[38px] rounded-lg bg-[#0B2A5B] px-3 font-bold text-white" @click="saveStudentPin(s)">{{ s.pin_enabled ? 'Ganti PIN' : 'Aktifkan PIN' }}</button>
+          </div>
+        </div>
+      </section>
+
       <div class="mt-space-lg">
-        <button v-if="!adding" class="min-h-[44px] rounded-xl border border-outline-variant px-space-md py-2.5 font-label-lg text-label-lg text-on-surface transition-all hover:bg-surface-container-low" @click="openForm">
-          + Tambah anak untuk trial
-        </button>
+        <div v-if="!adding && !directOpen" class="flex flex-wrap gap-2">
+          <button class="min-h-[44px] rounded-xl border border-outline-variant px-space-md py-2.5 font-label-lg text-label-lg text-on-surface transition-all hover:bg-surface-container-low" @click="openForm">
+            + Tambah anak untuk trial
+          </button>
+          <button type="button" class="min-h-[44px] rounded-xl bg-[#0B2A5B] px-space-md py-2.5 font-label-lg text-label-lg text-white hover:bg-[#1D4ED8]" @click="openDirectForm">
+            Daftar Program Langsung (Tanpa Trial)
+          </button>
+        </div>
+
+        <form v-if="directOpen" class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm" @submit.prevent="submitDirectEnrollment">
+          <h2 class="font-headline-sm font-bold text-on-surface">Daftar Program Langsung &amp; Bayar Instan</h2>
+          <p class="text-xs text-on-surface-variant">Langsung menerbitkan tagihan siap bayar QRIS/VA tanpa menunggu trial. Mendukung 1 anak mengambil beberapa program sekaligus.</p>
+          <div class="grid gap-space-sm sm:grid-cols-2">
+            <input v-model="directForm.student_name" required placeholder="Nama Anak" :class="inputCls" />
+            <select v-model="directForm.education_level" :class="inputCls"><option value="sd">SD</option><option value="smp">SMP</option><option value="sma">SMA</option></select>
+            <input v-model="directForm.origin_school" required placeholder="Asal Sekolah" :class="inputCls" />
+            <select v-model="directForm.branch_id" required :class="inputCls"><option value="" disabled>Pilih Cabang</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
+            <select v-model="directForm.program_id" required :class="inputCls + ' sm:col-span-2'"><option value="" disabled>Pilih Program</option><option v-for="p in programs" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+          </div>
+          <label class="flex items-start gap-2 text-xs"><input v-model="directForm.consent" type="checkbox" class="mt-0.5" /> Saya menyetujui ketentuan pendaftaran langsung After Schola.</label>
+          <p v-if="directError" class="rounded-lg bg-error-container px-3 py-2 text-xs text-on-error-container">{{ directError }}</p>
+          <div class="flex gap-2">
+            <button type="submit" :disabled="directBusy" class="min-h-[44px] rounded-xl bg-primary-container px-5 text-sm font-bold text-on-primary disabled:opacity-60">{{ directBusy ? 'Memproses…' : 'Buat Tagihan & Bayar Sekarang' }}</button>
+            <button type="button" class="min-h-[44px] rounded-xl border border-outline-variant px-4 text-sm" @click="directOpen = false">Batal</button>
+          </div>
+        </form>
 
         <form v-else class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm" @submit.prevent="addChild">
           <h2 class="font-headline-sm text-headline-sm font-bold text-on-surface">Tambah anak untuk trial</h2>

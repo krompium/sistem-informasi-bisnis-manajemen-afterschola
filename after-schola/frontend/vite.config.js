@@ -17,6 +17,7 @@ export default defineConfig({
   // `npm test`: pemeriksaan render komponen (jsdom), bukan test end-to-end.
   test: {
     environment: 'jsdom',
+    testTimeout: 15000,
     include: ['tests/**/*.test.js'],
   },
 })

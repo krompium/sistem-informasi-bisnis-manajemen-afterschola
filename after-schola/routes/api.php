@@ -2,6 +2,10 @@
 
 use App\Http\Controllers\Api\AttendanceImportController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\GoogleAuthController;
+use App\Http\Controllers\Api\PublicCertificateController;
+use App\Http\Controllers\Api\PublicPortalController;
+use App\Http\Controllers\Api\TrialWaitlistController;
 use App\Http\Controllers\Api\BranchController;
 use App\Http\Controllers\Api\ClassroomController;
 use App\Http\Controllers\Api\ClassSessionController;
@@ -13,11 +17,22 @@ use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\FinanceReportController;
 use App\Http\Controllers\Api\IncomeExportController;
 use App\Http\Controllers\Api\IntegrationFinanceController;
+use App\Http\Controllers\Api\IntegrationHubController;
 use App\Http\Controllers\Api\IntegrationTokenController;
+use App\Http\Controllers\Api\ActivityLogController;
+use App\Http\Controllers\Api\GitHubWebhookController;
+use App\Http\Controllers\Api\MidtransWebhookController;
+use App\Http\Controllers\Api\ArticleController;
+use App\Http\Controllers\Api\LmsModuleController;
+use App\Http\Controllers\Api\PublicBranchController;
+use App\Http\Controllers\Api\PublicPortfolioController;
+use App\Http\Controllers\Api\SchoolPartnershipController;
+use App\Http\Controllers\Api\VoucherController;
 use App\Http\Controllers\Api\IntegrationTrainerController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\ParentChildController;
 use App\Http\Controllers\Api\ParentInvoiceController;
+use App\Http\Controllers\Api\ParentLearningJournalController;
 use App\Http\Controllers\Api\ParentRegistrationController;
 use App\Http\Controllers\Api\ParentRenewalController;
 use App\Http\Controllers\Api\ParentReportController;
@@ -28,7 +43,24 @@ use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Api\ExpoReportController;
 use App\Http\Controllers\Api\ExportController;
 use App\Http\Controllers\Api\HotIssueController;
+use App\Http\Controllers\Api\HrContractDocumentController;
+use App\Http\Controllers\Api\HrDashboardController;
+use App\Http\Controllers\Api\HrDepartmentController;
+use App\Http\Controllers\Api\HrEmployeeController;
+use App\Http\Controllers\Api\EssPortalController;
+use App\Http\Controllers\Api\HrJobPositionController;
+use App\Http\Controllers\Api\HrLeaveOvertimeController;
+use App\Http\Controllers\Api\HrPayrollController;
+use App\Http\Controllers\Api\HrPerformanceController;
+use App\Http\Controllers\Api\HrRecruitmentController;
+use App\Http\Controllers\Api\PublicCareerController;
+use App\Http\Controllers\Api\HrReimbursementController;
+use App\Http\Controllers\Api\HrShiftAttendanceController;
 use App\Http\Controllers\Api\SchoolController;
+use App\Http\Controllers\Api\BranchOperationsController;
+use App\Http\Controllers\Api\ParentDirectEnrollmentController;
+use App\Http\Controllers\Api\StudentAbsenceNoticeController;
+use App\Http\Controllers\Api\StudentPortalController;
 use App\Http\Controllers\Api\StudentAttendanceController;
 use App\Http\Controllers\Api\StudentController;
 use App\Http\Controllers\Api\TrainerAttendanceController;
@@ -37,6 +69,7 @@ use App\Http\Controllers\Api\TrialEvaluationController;
 use App\Http\Controllers\Api\ClassGroupController;
 use App\Http\Controllers\Api\ClassGroupEnrollmentController;
 use App\Http\Controllers\Api\ClassGroupSessionController;
+use App\Http\Controllers\Api\ClassSessionAttendanceStatusController;
 use App\Http\Controllers\Api\ClassSessionAttendanceController;
 use App\Http\Controllers\Api\ClassSessionTrainerAttendanceController;
 use App\Http\Controllers\Api\PlacementCandidateController;
@@ -78,13 +111,30 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
     Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+    Route::post('/register', [GoogleAuthController::class, 'registerParent']);
+    Route::post('/auth/google', [GoogleAuthController::class, 'googleLogin']);
+    Route::post('/student/login', [StudentPortalController::class, 'login']);
 });
 Route::post('/public/trial-registrations', [LeadController::class, 'store'])->middleware('throttle:5,1');
+Route::post('/public/trial-waitlists', [TrialWaitlistController::class, 'publicStore'])->middleware('throttle:5,1');
+Route::post('/public/school-partnerships', [SchoolPartnershipController::class, 'publicStore'])->middleware('throttle:5,1');
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/public/programs', [ProgramController::class, 'publicIndex']);
     Route::get('/public/trial-slots', [TrialSlotController::class, 'publicIndex']);
     Route::get('/public/programs/{program}', [ProgramController::class, 'publicShow']);
+    Route::get('/public/auth-config', [GoogleAuthController::class, 'publicConfig']);
+    Route::get('/public/portal-summary', [PublicPortalController::class, 'summary']);
+    Route::get('/public/certificates/{code}', [PublicCertificateController::class, 'show']);
+    Route::get('/public/portfolios', [PublicPortfolioController::class, 'index']);
+    Route::get('/public/branches/{code}', [PublicBranchController::class, 'show']);
+    Route::get('/public/articles', [ArticleController::class, 'publicIndex']);
+    Route::get('/public/articles/{slug}', [ArticleController::class, 'publicShow']);
+    Route::get('/public/careers', [PublicCareerController::class, 'index']);
+    Route::get('/public/careers/{slug}', [PublicCareerController::class, 'show']);
 });
+Route::post('/public/careers/{slug}/apply', [PublicCareerController::class, 'apply'])->middleware('throttle:5,1');
+Route::post('/webhooks/midtrans', MidtransWebhookController::class)->middleware('throttle:60,1');
+Route::post('/webhooks/github', GitHubWebhookController::class)->middleware('throttle:60,1');
 
 // --- Butuh autentikasi (Sanctum) ---
 // API integrasi Tim Keuangan (SYS-05): hanya token ber-ability finance:read milik akun Keuangan; read-only, dibatasi cabang.
@@ -103,6 +153,8 @@ Route::middleware(['auth:sanctum', 'abilities:attendance:read', 'permission:expo
 Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
     // Sesi & profil
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me/profile', [AuthController::class, 'updateProfile']);
+    Route::put('/me/password', [AuthController::class, 'updatePassword']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
@@ -111,6 +163,8 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/kpi', [ManagementDashboardController::class, 'kpi']);
         Route::get('/funnel', [ManagementDashboardController::class, 'funnel']);
         Route::get('/panel', [ManagementDashboardController::class, 'panel']);
+        Route::get('/trends', [ManagementDashboardController::class, 'trends']);
+        Route::get('/alerts', [ManagementDashboardController::class, 'alerts']);
     });
     Route::middleware('permission:view dashboard')->prefix('exports/dashboard')->group(function () {
         Route::get('/excel', [DashboardExportController::class, 'excel']);
@@ -205,11 +259,24 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::put('/children/{child}/registration', [ParentRegistrationController::class, 'save'])->whereNumber('child');
         Route::post('/children/{child}/registration/submit', [ParentRegistrationController::class, 'submit'])->whereNumber('child');
         Route::get('/schedule', [ParentScheduleController::class, 'index']);
+        Route::post('/absence-notices', [StudentAbsenceNoticeController::class, 'storeByParent']);
+        Route::post('/direct-enrollments', [ParentDirectEnrollmentController::class, 'store']);
+        Route::get('/learning-extras', [ParentDirectEnrollmentController::class, 'learningExtras']);
+        Route::put('/students/{student}/portal-pin', [StudentPortalController::class, 'configurePinByParent']);
+        Route::get('/lms', [LmsModuleController::class, 'parentOverview']);
+        Route::post('/modules/{module}/submissions', [LmsModuleController::class, 'submitByParent'])->whereNumber('module');
+        Route::post('/children/{child}/reschedule', [ParentChildController::class, 'reschedule'])->whereNumber('child');
+        Route::get('/children/{child}/learning-journal', ParentLearningJournalController::class)->whereNumber('child');
         Route::get('/children/{child}/reports', [ParentReportController::class, 'index'])->whereNumber('child');
         Route::post('/children/{child}/renewal', ParentRenewalController::class)->whereNumber('child');
         Route::get('/reports/{evaluation}/pdf', [ParentReportController::class, 'pdf'])->whereNumber('evaluation');
+        Route::get('/reports/{evaluation}/certificate/pdf', [ParentReportController::class, 'certificatePdf'])->whereNumber('evaluation');
         Route::get('/invoices', [ParentInvoiceController::class, 'index']);
         Route::post('/invoices/{invoice}/payments', [ParentInvoiceController::class, 'pay'])->whereNumber('invoice');
+        Route::post('/invoices/{invoice}/apply-voucher', [ParentInvoiceController::class, 'applyVoucher'])->whereNumber('invoice');
+        Route::delete('/invoices/{invoice}/voucher', [ParentInvoiceController::class, 'removeVoucher'])->whereNumber('invoice');
+        Route::post('/invoices/{invoice}/checkout', [ParentInvoiceController::class, 'checkout'])->whereNumber('invoice');
+        Route::post('/invoices/{invoice}/checkout/{transaction}/simulate', [ParentInvoiceController::class, 'simulateCheckout'])->whereNumber('invoice');
         Route::get('/invoices/{invoice}/receipt', [ParentInvoiceController::class, 'receipt'])->whereNumber('invoice');
     });
 
@@ -224,6 +291,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/invoices/{invoice}/receipt', [InvoiceController::class, 'receipt']);
         Route::post('/invoices/{invoice}/payments', [PaymentController::class, 'store']);
         Route::post('/invoices/{invoice}/void', [InvoiceController::class, 'void']);
+        Route::post('/invoices/{invoice}/refund', [InvoiceController::class, 'refund'])->middleware('permission:confirm payments');
         Route::get('/payment-settings', [PaymentSettingController::class, 'show']);
         Route::put('/payment-settings', [PaymentSettingController::class, 'update']);
     });
@@ -243,6 +311,11 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/integration-tokens', [IntegrationTokenController::class, 'index']);
         Route::post('/integration-tokens', [IntegrationTokenController::class, 'store']);
         Route::delete('/integration-tokens/{id}', [IntegrationTokenController::class, 'destroy']);
+        Route::get('/integrations/status', [IntegrationHubController::class, 'status']);
+        Route::get('/integrations/communication-logs', [IntegrationHubController::class, 'logs']);
+        Route::get('/integrations/gateway-transactions', [IntegrationHubController::class, 'gatewayTransactions']);
+        Route::post('/integrations/test-whatsapp', [IntegrationHubController::class, 'testWhatsApp']);
+        Route::post('/integrations/test-email', [IntegrationHubController::class, 'testEmail']);
     });
 
     // Kelola user & role — hanya Management
@@ -268,6 +341,50 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
     // Hot Issue — popup notifikasi yang tampil setelah login di semua role dashboard.
     Route::get('/hot-issues/active', [HotIssueController::class, 'active']);
     Route::post('/hot-issues/{hotIssue}/dismiss', [HotIssueController::class, 'dismiss']);
+    // Voucher & Diskon Kakak-Beradik (Patch 16)
+    Route::middleware('permission:manage programs|manage invoices')->group(function () {
+        Route::get('/vouchers', [VoucherController::class, 'index']);
+        Route::post('/vouchers', [VoucherController::class, 'store']);
+        Route::put('/vouchers/{voucher}', [VoucherController::class, 'update']);
+        Route::delete('/vouchers/{voucher}', [VoucherController::class, 'destroy']);
+    });
+
+    // Audit Trail aksi sensitif (SYS-06)
+    Route::get('/audit-logs', [ActivityLogController::class, 'index'])->middleware('permission:manage users|view dashboard');
+
+    // Patch 20 — Ruangan Cabang, Hari Libur Nasional & Make-Up Class Credit
+    Route::middleware('permission:manage branches|manage classes|manage schedule')->group(function () {
+        Route::get('/branch-rooms', [BranchOperationsController::class, 'rooms']);
+        Route::post('/branch-rooms', [BranchOperationsController::class, 'storeRoom']);
+        Route::delete('/branch-rooms/{room}', [BranchOperationsController::class, 'destroyRoom']);
+        Route::get('/holidays', [BranchOperationsController::class, 'holidays']);
+        Route::post('/holidays', [BranchOperationsController::class, 'storeHoliday']);
+        Route::delete('/holidays/{holiday}', [BranchOperationsController::class, 'destroyHoliday']);
+        Route::get('/makeup-credits', [BranchOperationsController::class, 'makeupCredits']);
+        Route::put('/makeup-credits/{credit}', [BranchOperationsController::class, 'updateMakeupCredit']);
+    });
+
+    // Patch 17 — LMS Modul & Tugas, Galeri Karya, Kemitraan Sekolah B2B & Blog CMS
+    Route::middleware('permission:manage programs')->group(function () {
+        Route::get('/lms/modules', [LmsModuleController::class, 'index']);
+        Route::post('/lms/modules', [LmsModuleController::class, 'store']);
+        Route::put('/lms/modules/{module}', [LmsModuleController::class, 'update']);
+        Route::delete('/lms/modules/{module}', [LmsModuleController::class, 'destroy']);
+        Route::get('/articles', [ArticleController::class, 'index']);
+        Route::post('/articles', [ArticleController::class, 'store']);
+        Route::put('/articles/{article}', [ArticleController::class, 'update']);
+        Route::delete('/articles/{article}', [ArticleController::class, 'destroy']);
+    });
+    Route::middleware('role:trainer|management')->group(function () {
+        Route::get('/lms/submissions', [LmsModuleController::class, 'submissions']);
+        Route::put('/lms/submissions/{submission}/review', [LmsModuleController::class, 'reviewSubmission']);
+    });
+    Route::patch('/progress-notes/{progressNote}/feature', [PublicPortfolioController::class, 'toggleFeature'])->middleware('permission:manage programs|review reports');
+    Route::middleware('permission:manage leads')->group(function () {
+        Route::get('/school-partnerships', [SchoolPartnershipController::class, 'index']);
+        Route::put('/school-partnerships/{inquiry}', [SchoolPartnershipController::class, 'update']);
+    });
+
     Route::middleware('permission:manage hot issues')->group(function () {
         Route::get('/hot-issues', [HotIssueController::class, 'index']);
         Route::post('/hot-issues', [HotIssueController::class, 'store']);
@@ -315,6 +432,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
     Route::get('/class-sessions', [ClassGroupSessionController::class, 'index']);
     Route::get('/class-sessions/{class_session}', [ClassGroupSessionController::class, 'show']);
     Route::post('/class-sessions', [ClassGroupSessionController::class, 'store'])->middleware('permission:manage schedule');
+    Route::post('/class-sessions/recurring', [ClassGroupSessionController::class, 'storeRecurring'])->middleware('permission:manage schedule');
     Route::put('/class-sessions/{class_session}', [ClassGroupSessionController::class, 'update'])->middleware('permission:manage schedule');
     // Absensi siswa dan kunci sesi reguler (Modul 7a). Otorisasi lewat ClassSessionPolicy.
     Route::get('/class-sessions/{class_session}/student-attendances', [ClassSessionAttendanceController::class, 'index']);
@@ -324,6 +442,10 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
     Route::post('/class-sessions/{class_session}/trainer-attendance', [ClassSessionTrainerAttendanceController::class, 'store']);
     Route::post('/class-sessions/{class_session}/lock', [ClassGroupSessionController::class, 'lock']);
     Route::post('/class-sessions/{class_session}/unlock', [ClassGroupSessionController::class, 'unlock']);
+    Route::put('/class-sessions/{class_session}/links', [ClassGroupSessionController::class, 'updateLinks']);
+    Route::get('/class-sessions/{class_session}/student-attendance-statuses', [ClassSessionAttendanceStatusController::class, 'index']);
+    Route::put('/class-sessions/{class_session}/student-attendance-statuses', [ClassSessionAttendanceStatusController::class, 'sync']);
+    Route::get('/class-sessions/{class_session}/absence-notices', [StudentAbsenceNoticeController::class, 'indexForSession']);
 
     // Rekap dan monitoring absensi reguler (Modul 7c). Scope cabang di RegularAttendanceReport.
     Route::middleware('permission:view all attendance|manage schedule')->group(function () {
@@ -351,6 +473,8 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/placement-candidates', [PlacementCandidateController::class, 'index']);
         Route::get('/enrollments', [EnrollmentController::class, 'index']);
         Route::post('/enrollments', [EnrollmentController::class, 'store']);
+        Route::post('/enrollments/{enrollment}/transfer', [EnrollmentController::class, 'transfer']);
+        Route::post('/enrollments/{enrollment}/complete', [EnrollmentController::class, 'complete']);
     });
 
     // Roster kelas (TRN-03) dan catatan progres (Modul 8, TRN-08/MGT-44). Baca: trainer + Management, isolasi di query/Policy.
@@ -376,6 +500,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/progress-reports', [ProgressReportController::class, 'index']);
         Route::post('/progress-reports/{progress_report}/approve', [ProgressReportController::class, 'approve']);
         Route::post('/progress-reports/{progress_report}/return', [ProgressReportController::class, 'sendBack']);
+        Route::post('/progress-reports/{progress_report}/reopen', [ProgressReportController::class, 'reopen']);
     });
 
     // Calon dan leads (Modul 2, MGT-21/22) — scope cabang dijaga query + Policy.
@@ -383,6 +508,8 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/leads', [LeadController::class, 'index']);
         Route::put('/leads/{lead}', [LeadController::class, 'update']);
         Route::get('/exports/leads', LeadExportController::class);
+        Route::get('/trial-waitlists', [TrialWaitlistController::class, 'index']);
+        Route::put('/trial-waitlists/{waitlist}', [TrialWaitlistController::class, 'update']);
     });
 
     // Master program (Modul 1)
@@ -401,4 +528,125 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
             Route::delete('/programs/{program}/rubric-criteria/{rubricCriterion}', [RubricCriterionController::class, 'destroy']);
         });
     });
+
+    // Modul HR Slice 1 — Core HR, Organisasi, Kontrak & Dokumen Privat (role hr / manage employees)
+    Route::middleware('permission:manage employees')->prefix('hr')->group(function () {
+        Route::get('/summary', [HrDashboardController::class, 'summary']);
+        Route::get('/options', [HrDashboardController::class, 'options']);
+
+        Route::get('/departments', [HrDepartmentController::class, 'index']);
+        Route::post('/departments', [HrDepartmentController::class, 'store']);
+        Route::put('/departments/{department}', [HrDepartmentController::class, 'update']);
+        Route::delete('/departments/{department}', [HrDepartmentController::class, 'destroy']);
+
+        Route::get('/positions', [HrJobPositionController::class, 'index']);
+        Route::post('/positions', [HrJobPositionController::class, 'store']);
+        Route::put('/positions/{position}', [HrJobPositionController::class, 'update']);
+        Route::delete('/positions/{position}', [HrJobPositionController::class, 'destroy']);
+
+        Route::get('/contracts/expiring', [HrContractDocumentController::class, 'expiringContracts']);
+        Route::put('/contracts/{contract}', [HrContractDocumentController::class, 'updateContract']);
+        Route::get('/contracts/{contract}/download', [HrContractDocumentController::class, 'downloadContract']);
+
+        Route::get('/documents/{document}/download', [HrContractDocumentController::class, 'downloadDocument']);
+        Route::delete('/documents/{document}', [HrContractDocumentController::class, 'destroyDocument']);
+
+        Route::get('/employees', [HrEmployeeController::class, 'index']);
+        Route::post('/employees', [HrEmployeeController::class, 'store']);
+        Route::get('/employees/{employee}', [HrEmployeeController::class, 'show']);
+        Route::put('/employees/{employee}', [HrEmployeeController::class, 'update']);
+        Route::post('/employees/{employee}/contracts', [HrContractDocumentController::class, 'storeContract']);
+        Route::post('/employees/{employee}/documents', [HrContractDocumentController::class, 'storeDocument']);
+    });
+
+    // Modul HR Slice 2 — Shift, Geofencing Cabang, Absensi Staf, Cuti & Lembur
+    Route::middleware('permission:manage hr attendance')->prefix('hr')->group(function () {
+        Route::get('/shifts', [HrShiftAttendanceController::class, 'shifts']);
+        Route::post('/shifts', [HrShiftAttendanceController::class, 'storeShift']);
+        Route::put('/shifts/{shift}', [HrShiftAttendanceController::class, 'updateShift']);
+        Route::get('/geofence-branches', [HrShiftAttendanceController::class, 'branches']);
+        Route::put('/branches/{branch}/geofence', [HrShiftAttendanceController::class, 'updateBranchGeofence']);
+        Route::put('/employees/{employee}/shift', [HrShiftAttendanceController::class, 'assignEmployeeShift']);
+        Route::get('/attendances', [HrShiftAttendanceController::class, 'attendances']);
+    });
+
+    Route::middleware('permission:approve leaves')->prefix('hr')->group(function () {
+        Route::get('/leave-types', [HrLeaveOvertimeController::class, 'leaveTypes']);
+        Route::post('/leave-types', [HrLeaveOvertimeController::class, 'storeLeaveType']);
+        Route::put('/leave-types/{leaveType}', [HrLeaveOvertimeController::class, 'updateLeaveType']);
+        Route::post('/leave-balances', [HrLeaveOvertimeController::class, 'allocateBalance']);
+        Route::get('/leaves', [HrLeaveOvertimeController::class, 'leaves']);
+        Route::post('/leaves/{leave}/approve', [HrLeaveOvertimeController::class, 'approveLeave']);
+        Route::post('/leaves/{leave}/reject', [HrLeaveOvertimeController::class, 'rejectLeave']);
+        Route::get('/leaves/{leave}/attachment', [HrLeaveOvertimeController::class, 'downloadLeaveAttachment']);
+        Route::get('/overtimes', [HrLeaveOvertimeController::class, 'overtimes']);
+        Route::post('/overtimes/{overtime}/approve', [HrLeaveOvertimeController::class, 'approveOvertime']);
+        Route::post('/overtimes/{overtime}/reject', [HrLeaveOvertimeController::class, 'rejectOvertime']);
+    });
+
+    // Employee Self-Service (ESS) untuk semua role internal (selain orang tua)
+    Route::middleware('role:management|hr|finance|trainer|developer')->prefix('ess')->group(function () {
+        Route::get('/overview', [EssPortalController::class, 'overview']);
+        Route::post('/clock-in', [EssPortalController::class, 'clockIn']);
+        Route::post('/clock-out', [EssPortalController::class, 'clockOut']);
+        Route::post('/leaves', [EssPortalController::class, 'storeLeave']);
+        Route::post('/leaves/{leave}/cancel', [EssPortalController::class, 'cancelLeave']);
+        Route::post('/overtimes', [EssPortalController::class, 'storeOvertime']);
+        Route::post('/overtimes/{overtime}/cancel', [EssPortalController::class, 'cancelOvertime']);
+        Route::post('/reimbursements', [EssPortalController::class, 'storeReimbursement']);
+        Route::post('/reimbursements/{reimbursement}/cancel', [EssPortalController::class, 'cancelReimbursement']);
+        Route::get('/payslips/{item}/pdf', [EssPortalController::class, 'downloadPayslipPdf']);
+    });
+
+    // Modul HR Slice 3 — Full Payroll Engine (PPh 21 TER, BPJS, Honor Trainer) & Reimbursement
+    Route::middleware('permission:manage payroll')->prefix('hr')->group(function () {
+        Route::get('/salary-structures', [HrPayrollController::class, 'salaryStructures']);
+        Route::put('/employees/{employee}/salary-structure', [HrPayrollController::class, 'upsertSalaryStructure']);
+        Route::post('/payrolls/generate', [HrPayrollController::class, 'generate']);
+        Route::delete('/payrolls/{payrollRun}', [HrPayrollController::class, 'destroy']);
+        Route::put('/payroll-items/{item}', [HrPayrollController::class, 'updateItem']);
+        Route::post('/payrolls/{payrollRun}/finalize', [HrPayrollController::class, 'finalize']);
+        Route::post('/payrolls/{payrollRun}/mark-paid', [HrPayrollController::class, 'markPaid']);
+        Route::get('/reimbursements', [HrReimbursementController::class, 'index']);
+        Route::post('/reimbursements/{reimbursement}/approve', [HrReimbursementController::class, 'approve']);
+        Route::post('/reimbursements/{reimbursement}/reject', [HrReimbursementController::class, 'reject']);
+        Route::get('/reimbursements/{reimbursement}/receipt', [HrReimbursementController::class, 'downloadReceipt']);
+    });
+    Route::middleware('permission:manage payroll|view finance reports')->prefix('hr')->group(function () {
+        Route::get('/payrolls', [HrPayrollController::class, 'index']);
+        Route::get('/payrolls/{payrollRun}', [HrPayrollController::class, 'show']);
+        Route::get('/payroll-items/{item}/pdf', [HrPayrollController::class, 'payslipPdf']);
+        Route::get('/payrolls/{payrollRun}/export/excel', [HrPayrollController::class, 'exportExcel']);
+        Route::get('/payrolls/{payrollRun}/export/bank-csv', [HrPayrollController::class, 'exportBankCsv']);
+    });
+
+    // Modul HR Slice 4 — KPI / Performance Management & Rekrutmen (ATS)
+    Route::middleware('permission:manage performance')->prefix('hr')->group(function () {
+        Route::get('/kpi-templates', [HrPerformanceController::class, 'templates']);
+        Route::post('/kpi-templates', [HrPerformanceController::class, 'storeTemplate']);
+        Route::put('/kpi-templates/{template}', [HrPerformanceController::class, 'updateTemplate']);
+        Route::delete('/kpi-templates/{template}', [HrPerformanceController::class, 'destroyTemplate']);
+        Route::get('/employees/{employee}/metrics', [HrPerformanceController::class, 'previewMetrics']);
+        Route::get('/reviews', [HrPerformanceController::class, 'reviews']);
+        Route::post('/reviews', [HrPerformanceController::class, 'storeReview']);
+        Route::get('/reviews/{review}', [HrPerformanceController::class, 'showReview']);
+        Route::put('/reviews/{review}', [HrPerformanceController::class, 'updateReview']);
+        Route::post('/reviews/{review}/finalize', [HrPerformanceController::class, 'finalizeReview']);
+    });
+    Route::middleware('permission:manage recruitment')->prefix('hr')->group(function () {
+        Route::get('/jobs', [HrRecruitmentController::class, 'jobs']);
+        Route::post('/jobs', [HrRecruitmentController::class, 'storeJob']);
+        Route::put('/jobs/{jobPosting}', [HrRecruitmentController::class, 'updateJob']);
+        Route::get('/applications', [HrRecruitmentController::class, 'applications']);
+        Route::put('/applications/{application}/stage', [HrRecruitmentController::class, 'updateStage']);
+        Route::get('/applications/{application}/resume', [HrRecruitmentController::class, 'downloadResume']);
+        Route::post('/applications/{application}/hire', [HrRecruitmentController::class, 'hire']);
+    });
+});
+
+// Isolated Student Portal API (Bearer std_... token only; never shares Sanctum parent/staff scope)
+Route::middleware('student.token')->prefix('student')->group(function () {
+    Route::get('/overview', [StudentPortalController::class, 'overview']);
+    Route::post('/modules/{module}/submissions', [StudentPortalController::class, 'submitModule'])->whereNumber('module');
+    Route::post('/logout', [StudentPortalController::class, 'logout']);
 });

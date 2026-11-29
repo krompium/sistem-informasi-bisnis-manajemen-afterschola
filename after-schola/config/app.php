@@ -60,6 +60,13 @@ return [
     // Alamat SPA (tautan di email, mis. atur password). Dev: Vite di http://localhost:5173.
     'frontend_url' => env('FRONTEND_URL', env('APP_URL', 'http://localhost')),
 
+    // Reverse proxy IPs/CIDRs (or '*' for Cloudflare/LB), cached safely by config:cache.
+    'trusted_proxies' => env('TRUSTED_PROXIES', ''),
+
+    // D-07: Enforce max hours after regular class session end for trainer check-in (enabled in production/local).
+    'enforce_trainer_checkin_window' => (bool) env('ENFORCE_TRAINER_CHECKIN_WINDOW', true),
+    'trainer_checkin_max_hours_after_end' => (int) env('TRAINER_CHECKIN_MAX_HOURS', 4),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

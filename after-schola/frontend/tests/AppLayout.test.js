@@ -85,4 +85,12 @@ describe('AppLayout menu per role', () => {
     expect(w.text()).not.toContain('Manajemen Ekstrakurikuler')
     expect(w.text()).not.toContain('Evaluasi Trial')
   })
+
+  it('hr: menu khusus HR dan badge HR', async () => {
+    const w = await render(person(['hr'], ['manage employees']), '/hr')
+    for (const label of ['Dashboard HR', 'Direktori Karyawan', 'Departemen & Jabatan', 'HR']) {
+      expect(w.text()).toContain(label)
+    }
+    expect(w.text()).not.toContain('Evaluasi Trial')
+  })
 })

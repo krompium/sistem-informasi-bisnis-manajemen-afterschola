@@ -9,14 +9,14 @@ use App\Models\Lead;
 use App\Models\TrialSlot;
 use App\Notifications\TrialRegisteredNotification;
 use App\Support\EnrollmentFlow;
+use App\Support\QontakWhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Portal Orang Tua (ORT-02..05): daftar anak, tambah anak untuk trial, hasil trial, keputusan lanjut/tidak.
- * Role "parent" dijaga middleware route; kepemilikan anak dijaga query (anak orang lain = 404, BR-19).
+ * Portal Orang Tua (ORT-02..05 + Patch 19 Trial Reschedule).
  */
 class ParentChildController extends Controller
 {
@@ -39,7 +39,6 @@ class ParentChildController extends Controller
         return new ParentChildResource($this->ownChild($request, $child));
     }
 
-    // ORT-03: anak baru memesan slot trial; data orang tua dari akun yang login, persetujuan dicatat lagi (NFR-04).
     public function store(StoreChildRequest $request)
     {
         $data = $request->validated();
@@ -52,7 +51,7 @@ class ParentChildController extends Controller
                 'name' => $data['name'],
                 'education_level' => $data['education_level'],
                 'origin_school' => $data['origin_school'],
-                'parent_email' => $parent->email, // TODO(nanti): hapus kolom ini, sumber tunggal users.email
+                'parent_email' => $parent->email,
                 'parent_id' => $parent->id,
                 'branch_id' => $slot->branch_id,
                 'program_id' => $slot->program_id,
@@ -62,7 +61,6 @@ class ParentChildController extends Controller
             ]);
         });
 
-        // Kegagalan kirim tidak membatalkan pendaftaran: dicatat (NFR-07), notifikasi in-app tetap tersimpan.
         try {
             $parent->notify(new TrialRegisteredNotification($lead));
         } catch (\Throwable $e) {
@@ -72,7 +70,6 @@ class ParentChildController extends Controller
         return (new ParentChildResource($this->ownChild($request, $lead->id)))->response()->setStatusCode(201);
     }
 
-    // ORT-05: hanya orang tua yang memutuskan (BR-02); pikir_pikir hanya bisa dicatat staf.
     public function decision(Request $request, int $child)
     {
         $lead = $this->ownChild($request, $child);
@@ -89,6 +86,57 @@ class ParentChildController extends Controller
         $this->flow->decide($lead->trialEvaluation, $data, $request->user());
 
         return new ParentChildResource($this->ownChild($request, $child));
+    }
+
+    /** Reschedule child trial to another open slot (max 2x, releases old seat & clears no-show evaluation). */
+    public function reschedule(Request $request, int $child)
+    {
+        $lead = $this->ownChild($request, $child);
+        $data = $request->validate([
+            'trial_slot_id' => ['required', 'integer', 'exists:trial_slots,id'],
+        ]);
+
+        if ($lead->reschedule_count >= Lead::MAX_RESCHEDULES) {
+            throw ValidationException::withMessages(['trial_slot_id' => ['Batas penjadwalan ulang trial (maks. '.Lead::MAX_RESCHEDULES.' kali) telah tercapai. Hubungi admin cabang.']]);
+        }
+        if ((int) $data['trial_slot_id'] === (int) $lead->trial_slot_id) {
+            throw ValidationException::withMessages(['trial_slot_id' => ['Pilih slot jadwal trial yang berbeda dari jadwal saat ini.']]);
+        }
+        if ($lead->trialEvaluation && $lead->trialEvaluation->attendance === 'hadir') {
+            throw ValidationException::withMessages(['trial_slot_id' => ['Anak sudah menghadiri dan dievaluasi pada sesi trial sehingga tidak perlu dijadwalkan ulang.']]);
+        }
+
+        DB::transaction(function () use ($lead, $data) {
+            $slot = TrialSlot::lockBookable((int) $data['trial_slot_id']);
+            if ($lead->trialEvaluation && $lead->trialEvaluation->attendance !== 'hadir') {
+                $lead->trialEvaluation->delete();
+            }
+            $lead->update([
+                'trial_slot_id' => $slot->id,
+                'branch_id' => $slot->branch_id,
+                'program_id' => $slot->program_id,
+                'status' => 'trial_scheduled',
+                'reschedule_count' => (int) $lead->reschedule_count + 1,
+                'rescheduled_at' => now(),
+            ]);
+        });
+
+        $fresh = $this->ownChild($request, $child);
+        try {
+            $parent = $request->user();
+            if ($parent->phone) {
+                $when = $fresh->trialSlot?->starts_at?->copy()->setTimezone(config('app.display_timezone'))->format('d/m/Y H:i') ?? '';
+                app(QontakWhatsAppService::class)->send(
+                    $parent->phone, $parent->name, 'trial_rescheduled',
+                    "Jadwal trial {$fresh->name} berhasil dipindahkan ke {$when} WIB ({$fresh->branch?->name}).",
+                    $fresh->branch_id, $parent
+                );
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return new ParentChildResource($fresh);
     }
 
     private function ownChild(Request $request, int $id): Lead

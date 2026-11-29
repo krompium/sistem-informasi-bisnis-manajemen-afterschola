@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\TrainerAttendanceResource;
 use App\Models\ClassSession;
 use App\Models\TrainerAttendance;
+use App\Support\CheckInWindowGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -18,6 +19,7 @@ class TrainerAttendanceController extends Controller
     public function checkIn(Request $request, ClassSession $classSession)
     {
         $this->authorize('trainerCheckin', $classSession);
+        CheckInWindowGuard::assertWithinWindow($classSession);
 
         $isOnsite = $classSession->mode === 'onsite';
 

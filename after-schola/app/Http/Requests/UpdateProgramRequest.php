@@ -20,6 +20,7 @@ class UpdateProgramRequest extends FormRequest
             'tipe' => ['sometimes', 'in:online,offline'],
             'description' => ['nullable', 'string'],
             'price' => ['sometimes', 'numeric', 'min:0', 'max:9999999999'],
+            'sessions_quota' => ['sometimes', 'integer', 'min:1', 'max:200'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

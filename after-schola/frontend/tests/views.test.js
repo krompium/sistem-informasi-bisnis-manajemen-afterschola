@@ -23,7 +23,10 @@ import ForgotPasswordView from '@/views/public/ForgotPasswordView.vue'
 async function mountView(component, path, user, routePath = '/:p(.*)*') {
   const pinia = createPinia(); setActivePinia(pinia)
   const auth = useAuthStore(); auth.user = user; auth.token = 't'
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: routePath, component }] })
+  const routeList = routePath === '/:p(.*)*'
+    ? [{ path: routePath, component }]
+    : [{ path: routePath, component }, { path: '/:p(.*)*', component: { template: '<div />' } }]
+  const router = createRouter({ history: createMemoryHistory(), routes: routeList })
   router.push(path); await router.isReady()
   const wrapper = mount(component, { global: { plugins: [pinia, router] } })
   await flushPromises()

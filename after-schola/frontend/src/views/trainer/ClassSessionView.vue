@@ -20,6 +20,9 @@ const session = ref(null)
 const roster = ref([]) // {student_id, name, is_present, note, noteOpen}
 const saving = ref(false)
 const locking = ref(false)
+const absenceNotices = ref({})
+const linkForm = reactive({ meeting_url: '', material_url: '' })
+const savingLinks = ref(false)
 
 const isLocked = computed(() => !!session.value?.is_locked)
 
@@ -49,17 +52,41 @@ function showToast(message, ok = true) {
   else toast.error(message)
 }
 
-const applyRoster = (rows) => {
-  roster.value = rows.map((r) => ({ ...r, noteOpen: !!r.note }))
+const ATT_STATUSES = [
+  { value: 'hadir', label: 'Hadir', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+  { value: 'izin', label: 'Izin', activeCls: 'bg-blue-600 text-white border-blue-600' },
+  { value: 'sakit', label: 'Sakit', activeCls: 'bg-amber-600 text-white border-amber-600' },
+  { value: 'alpha', label: 'Alpha', activeCls: 'bg-red-600 text-white border-red-600' },
+]
+const setStudentStatus = (row, st) => {
+  row.attendance_status = st
+  row.is_present = st === 'hadir'
+}
+const applyRoster = (rows, statusMap = {}) => {
+  roster.value = rows.map((r) => {
+    const saved = statusMap[r.student_id]
+    const st = saved?.attendance_status || (r.is_present ? 'hadir' : 'alpha')
+    return { ...r, attendance_status: st, is_present: st === 'hadir', noteOpen: !!r.note }
+  })
 }
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [s, r] = await Promise.all([api.get(`/class-sessions/${sessionId}`), api.get(`/class-sessions/${sessionId}/student-attendances`)])
+    const [s, r, ab, stRes] = await Promise.all([
+      api.get(`/class-sessions/${sessionId}`),
+      api.get(`/class-sessions/${sessionId}/student-attendances`),
+      api.get(`/class-sessions/${sessionId}/absence-notices`).catch(() => ({ data: { data: [] } })),
+      api.get(`/class-sessions/${sessionId}/student-attendance-statuses`).catch(() => ({ data: { data: {} } })),
+    ])
     session.value = s.data.data
-    applyRoster(r.data.data)
+    linkForm.meeting_url = session.value?.meeting_url || ''
+    linkForm.material_url = session.value?.material_url || ''
+    const map = {}
+    for (const n of ab.data?.data || []) map[n.student_id] = n
+    absenceNotices.value = map
+    applyRoster(r.data.data, stRes.data?.data || {})
     if (isPelaksana.value) myCheckIn.value = (await api.get(`/class-sessions/${sessionId}/trainer-attendance`)).data.data
   } catch (err) {
     error.value = apiErrorMessage(err, 'Gagal memuat sesi.')
@@ -135,7 +162,23 @@ async function submitCheckIn() {
   }
 }
 
-const markAll = (value) => roster.value.forEach((r) => (r.is_present = value))
+async function saveLinks() {
+  savingLinks.value = true
+  try {
+    const { data } = await api.put(`/class-sessions/${sessionId}/links`, {
+      meeting_url: linkForm.meeting_url.trim() || null,
+      material_url: linkForm.material_url.trim() || null,
+    })
+    session.value = { ...session.value, ...data.data }
+    showToast('Link kelas online & materi disimpan.')
+  } catch (err) {
+    showToast(apiErrorMessage(err, 'Gagal menyimpan link kelas.'), false)
+  } finally {
+    savingLinks.value = false
+  }
+}
+
+const markAll = (value) => roster.value.forEach((r) => setStudentStatus(r, value ? 'hadir' : 'alpha'))
 
 async function save() {
   saving.value = true
@@ -143,7 +186,10 @@ async function save() {
     const { data } = await api.put(`/class-sessions/${sessionId}/student-attendances`, {
       attendances: roster.value.map((r) => ({ student_id: r.student_id, is_present: r.is_present, note: r.note || null })),
     })
-    applyRoster(data.data)
+    const stRes = await api.put(`/class-sessions/${sessionId}/student-attendance-statuses`, {
+      attendances: roster.value.map((r) => ({ student_id: r.student_id, attendance_status: r.attendance_status || (r.is_present ? 'hadir' : 'alpha'), note: r.note || null })),
+    }).catch(() => ({ data: { data: {} } }))
+    applyRoster(data.data, stRes.data?.data || {})
     showToast('Absensi tersimpan.')
   } catch (err) {
     showToast(apiErrorMessage(err, 'Gagal menyimpan absensi.'), false)
@@ -196,6 +242,19 @@ onMounted(load)
         <p class="font-body-md text-body-md text-on-surface-variant">{{ dateLabel }} • {{ session.start_time }}–{{ session.end_time }}</p>
         <p class="font-body-sm text-body-sm text-on-surface-variant">Pertemuan ke-{{ session.meeting_no }} • {{ session.mode === 'online' ? 'Online' : 'Onsite' }}</p>
       </div>
+
+      <!-- Link Kelas Online & Materi -->
+      <section class="mb-space-md rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
+        <div class="mb-space-xs flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-label-lg text-label-lg font-semibold text-on-surface">Link Kelas Online &amp; Materi</h2>
+          <a v-if="session.meeting_url" :href="session.meeting_url" target="_blank" rel="noopener" class="rounded-full bg-blue-700 px-3 py-1 text-xs font-bold text-white">Buka Ruang Kelas</a>
+        </div>
+        <form class="grid grid-cols-1 gap-2 sm:grid-cols-3" @submit.prevent="saveLinks">
+          <input v-model="linkForm.meeting_url" type="url" placeholder="Link Zoom / Google Meet" class="min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 text-xs" />
+          <input v-model="linkForm.material_url" type="url" placeholder="Link Materi / Slide" class="min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 text-xs" />
+          <button type="submit" :disabled="savingLinks" class="min-h-[42px] rounded-xl border border-primary/40 px-3 text-xs font-bold text-primary hover:bg-blue-50 disabled:opacity-60">{{ savingLinks ? 'Menyimpan…' : 'Simpan Link' }}</button>
+        </form>
+      </section>
 
       <!-- Check-in trainer pelaksana -->
       <section v-if="isPelaksana" class="mb-space-md rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
@@ -263,13 +322,25 @@ onMounted(load)
         <div v-for="r in roster" :key="r.student_id" class="border-b border-surface-container last:border-0">
           <label :class="['flex min-h-[56px] items-center gap-space-md px-space-md py-space-xs', isLocked ? '' : 'cursor-pointer']">
             <input v-model="r.is_present" type="checkbox" :disabled="isLocked" class="h-6 w-6 shrink-0" />
-            <span class="flex-1 font-body-lg text-body-lg text-on-surface">{{ r.name }}</span>
-            <span
-              class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-              :class="r.is_present ? 'bg-emerald-100 text-emerald-800' : 'bg-surface-container text-on-surface-variant'"
-            >
-              {{ r.is_present ? 'Hadir' : 'Absen' }}
-            </span>
+            <div class="flex flex-1 flex-col">
+              <span class="font-body-lg text-body-lg text-on-surface">{{ r.name }}</span>
+              <span v-if="absenceNotices[r.student_id]" class="mt-0.5 inline-flex self-start rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                Izin Ortu ({{ absenceNotices[r.student_id].reason_type }}): {{ absenceNotices[r.student_id].reason }}
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1">
+              <button
+                v-for="opt in ATT_STATUSES"
+                :key="opt.value"
+                type="button"
+                :disabled="isLocked"
+                class="min-h-[32px] rounded-full border px-2 py-0.5 text-[11px] font-bold transition-colors disabled:opacity-70"
+                :class="r.attendance_status === opt.value ? opt.activeCls : 'border-outline-variant bg-white text-on-surface-variant'"
+                @click.prevent="setStudentStatus(r, opt.value)"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
             <button
               v-if="!isLocked || r.note"
               type="button"

@@ -110,6 +110,133 @@ class DashboardMetrics
         ];
     }
 
+    /** Monthly KPI trends for interactive charts (MGT-64 [v2]). */
+    public function trends(int $months = 6): array
+    {
+        $months = max(3, min(12, $months));
+        $zone = config('app.display_timezone');
+        $anchor = Carbon::now($zone)->startOfMonth();
+        $series = [];
+
+        for ($i = $months - 1; $i >= 0; $i--) {
+            $monthStart = $anchor->copy()->subMonths($i)->startOfMonth();
+            $monthEnd = $monthStart->copy()->endOfMonth();
+            $fromUtc = $monthStart->copy()->utc();
+            $toUtc = $monthEnd->copy()->utc();
+            $startDate = $monthStart->toDateString();
+            $endDate = $monthEnd->toDateString();
+
+            $income = (float) Payment::query()
+                ->where('payments.status', 'confirmed')
+                ->whereBetween('payments.confirmed_at', [$fromUtc, $toUtc])
+                ->whereHas('invoice.registration', fn (Builder $r) => $this->inBranch($r, 'registrations.branch_id'))
+                ->sum('payments.amount');
+
+            $newLeads = $this->inBranch(Lead::query(), 'leads.branch_id')
+                ->whereBetween('leads.created_at', [$fromUtc, $toUtc])
+                ->count();
+
+            $newEnrollments = $this->onDates($this->enrollments(), 'enrollments.start_date', [$startDate, $endDate])->count();
+            $activeStudents = $this->enrollments()
+                ->whereDate('enrollments.start_date', '<=', $endDate)
+                ->where(fn (Builder $q) => $q->whereNull('enrollments.end_date')->orWhereDate('enrollments.end_date', '>=', $endDate))
+                ->distinct()->count('enrollments.student_id');
+
+            $series[] = [
+                'month' => $monthStart->format('Y-m'),
+                'label' => $monthStart->format('M Y'),
+                'income' => $income,
+                'new_leads' => $newLeads,
+                'new_enrollments' => $newEnrollments,
+                'active_students' => $activeStudents,
+            ];
+        }
+
+        return ['months' => $months, 'branch_id' => $this->branchId, 'series' => $series];
+    }
+
+    /** Actionable operational early-warning alerts scoped by branch. */
+    public function alerts(): array
+    {
+        $today = Carbon::now(config('app.display_timezone'))->toDateString();
+        $activeGroups = $this->inBranch(ClassGroup::query()->where('class_groups.is_active', true), 'class_groups.branch_id')
+            ->with(['branch:id,name', 'program:id,name'])
+            ->withCount('activeEnrollments')
+            ->get();
+
+        $nearFullClasses = $activeGroups
+            ->filter(fn (ClassGroup $g) => $g->capacity > 0 && ($g->active_enrollments_count / $g->capacity) >= 0.8)
+            ->sortByDesc(fn (ClassGroup $g) => $g->active_enrollments_count / $g->capacity)
+            ->take(10)->values()
+            ->map(fn (ClassGroup $g) => [
+                'id' => $g->id,
+                'name' => $g->name,
+                'branch' => $g->branch?->name,
+                'program' => $g->program?->name,
+                'enrolled_count' => $g->active_enrollments_count,
+                'capacity' => $g->capacity,
+                'occupancy_pct' => $this->percent($g->active_enrollments_count, $g->capacity),
+            ])->all();
+
+        $groupIds = $activeGroups->pluck('id');
+        $missingCheckInsToday = ClassSession::query()
+            ->whereDate('class_sessions.date', $today)
+            ->whereIn('class_sessions.class_group_id', $groupIds)
+            ->whereDoesntHave('trainerAttendances')
+            ->count();
+
+        $activeEnrollments = Enrollment::query()
+            ->where('status', 'aktif')
+            ->whereIn('class_group_id', $groupIds)
+            ->with(['student:id,name', 'classGroup:id,name'])
+            ->get();
+
+        $churnRiskStudents = [];
+        if ($activeEnrollments->isNotEmpty()) {
+            $attendancesByStudent = StudentAttendance::query()
+                ->whereIn('student_id', $activeEnrollments->pluck('student_id')->unique())
+                ->whereHas('classSession', fn (Builder $s) => $s->whereIn('class_group_id', $groupIds))
+                ->with('classSession:id,date,class_group_id')
+                ->get()
+                ->groupBy('student_id');
+
+            foreach ($activeEnrollments as $enrollment) {
+                $rows = ($attendancesByStudent->get($enrollment->student_id) ?? collect())
+                    ->sortByDesc(fn (StudentAttendance $a) => sprintf('%s %010d', $a->classSession->date->toDateString(), $a->id))
+                    ->values();
+
+                $consecutive = 0;
+                foreach ($rows as $row) {
+                    if ($row->is_present) {
+                        break;
+                    }
+                    $consecutive++;
+                }
+
+                if ($consecutive >= 2) {
+                    $churnRiskStudents[] = [
+                        'student_id' => $enrollment->student_id,
+                        'student_name' => $enrollment->student?->name,
+                        'class_group_id' => $enrollment->class_group_id,
+                        'class_group_name' => $enrollment->classGroup?->name,
+                        'consecutive_absences' => $consecutive,
+                        'last_absent_date' => $rows->first()->classSession->date->toDateString(),
+                    ];
+                }
+            }
+
+            usort($churnRiskStudents, fn ($a, $b) => $b['consecutive_absences'] <=> $a['consecutive_absences']);
+            $churnRiskStudents = array_slice($churnRiskStudents, 0, 10);
+        }
+
+        return [
+            'date' => $today,
+            'missing_checkins_today' => $missingCheckInsToday,
+            'near_full_classes' => $nearFullClasses,
+            'churn_risk_students' => $churnRiskStudents,
+        ];
+    }
+
     private function registrations(): Builder
     {
         return $this->inBranch(Registration::query(), 'registrations.branch_id');

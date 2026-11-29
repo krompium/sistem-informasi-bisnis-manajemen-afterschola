@@ -22,6 +22,11 @@ class ProgressNoteResource extends JsonResource
             'trainer' => $this->whenLoaded('trainer', fn () => ['id' => $this->trainer->id, 'name' => $this->trainer->name]),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
+            'project_title' => $this->project_title,
+            'project_url' => $this->project_url,
+            'portfolio_category' => $this->portfolio_category,
+            'is_featured_portfolio' => (bool) $this->is_featured_portfolio,
+            'attachment_url' => $this->attachment_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->attachment_path) : null,
         ];
     }
 }

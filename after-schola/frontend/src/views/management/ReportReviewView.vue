@@ -4,6 +4,7 @@
 import { onMounted, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
+import { confirmDialog, toast } from '@/lib/feedback'
 import { formatDateShort, unwrap } from '@/lib/format'
 
 const inputCls = 'w-full rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface'
@@ -24,6 +25,8 @@ const detail = ref(null) // evaluasi lengkap (skor, ringkasan)
 const notes = ref([])
 const returning = ref(false)
 const returnNote = ref('')
+const reopening = ref(false)
+const reopenReason = ref('')
 const acting = ref(false)
 const actionError = ref('')
 
@@ -77,9 +80,17 @@ async function act(path, body, doneMessage) {
   }
 }
 
-function approve() {
-  if (!window.confirm('Raport akan dikirim ke orang tua dan tidak bisa diubah lagi. Lanjutkan?')) return
-  act('approve', {}, 'Raport diterbitkan dan orang tua diberi tahu.')
+async function approve() {
+  const ok = await confirmDialog('Raport akan dikirim ke orang tua beserta sertifikat digital ber-QR. Lanjutkan?', { title: 'Terbitkan Raport?', confirmText: 'Ya, Terbitkan' })
+  if (!ok) return
+  await act('approve', {}, 'Raport diterbitkan dan orang tua diberi tahu.')
+}
+
+async function reopenReport() {
+  if (!reopenReason.value.trim()) { toast.error('Alasan pembukaan kembali raport wajib diisi.'); return }
+  await act('reopen', { reason: reopenReason.value.trim() }, 'Raport dibuka kembali ke status draft untuk koreksi.')
+  reopening.value = false
+  reopenReason.value = ''
 }
 
 const sendBack = () => act('return', { note: returnNote.value }, 'Raport dikembalikan ke trainer.')
@@ -158,7 +169,17 @@ onMounted(loadQueue)
           <button :disabled="acting" class="rounded-lg border border-primary px-space-md py-2.5 font-label-md text-label-md text-primary disabled:opacity-60" @click="returning = true">Kembalikan ke trainer</button>
         </div>
       </template>
-      <p v-else-if="selected.status === 'terkirim'" class="text-on-surface-variant">Raport sudah terkirim ke orang tua dan tidak bisa diubah.</p>
+      <div v-else-if="selected.status === 'terkirim'" class="space-y-space-xs border-t border-outline-variant pt-space-sm">
+        <p class="text-on-surface-variant">Raport sudah terkirim ke orang tua. Jika ditemukan kesalahan data, Anda dapat membukanya kembali ke draft (tercatat di Audit Log).</p>
+        <div v-if="reopening" class="space-y-space-xs">
+          <textarea v-model="reopenReason" rows="2" placeholder="Alasan wajib pembukaan kembali raport..." :class="inputCls"></textarea>
+          <div class="flex gap-2">
+            <button type="button" :disabled="acting" class="min-h-[40px] rounded-lg bg-amber-600 px-4 text-xs font-bold text-white" @click="reopenReport">Konfirmasi Buka Kembali</button>
+            <button type="button" class="min-h-[40px] rounded-lg border border-outline-variant px-3 text-xs" @click="reopening = false">Batal</button>
+          </div>
+        </div>
+        <button v-else type="button" class="min-h-[40px] rounded-lg border border-amber-400 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100" @click="reopening = true">Buka Kembali Raport (Koreksi)</button>
+      </div>
     </section>
 
     <p v-if="loading" class="text-on-surface-variant">Memuat…</p>

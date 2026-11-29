@@ -26,6 +26,19 @@ import PortalReportsView from '@/views/portal/ReportsView.vue'
 import PortalScheduleView from '@/views/portal/ScheduleView.vue'
 import PortalNotificationsView from '@/views/portal/NotificationsView.vue'
 import ManagementIntegrationTokensView from '@/views/management/IntegrationTokensView.vue'
+import IntegrationHubView from '@/views/management/IntegrationHubView.vue'
+import VouchersView from '@/views/management/VouchersView.vue'
+import AuditLogsView from '@/views/management/AuditLogsView.vue'
+import PublicPortfolioView from '@/views/public/PublicPortfolioView.vue'
+import SchoolPartnershipView from '@/views/public/SchoolPartnershipView.vue'
+import PublicBranchDetailView from '@/views/public/PublicBranchDetailView.vue'
+import PublicBlogView from '@/views/public/PublicBlogView.vue'
+import LmsMaterialsView from '@/views/portal/LmsMaterialsView.vue'
+import LmsModulesManageView from '@/views/management/LmsModulesManageView.vue'
+import PartnershipsAndBlogView from '@/views/management/PartnershipsAndBlogView.vue'
+import StudentLoginView from '@/views/public/StudentLoginView.vue'
+import StudentPortalView from '@/views/public/StudentPortalView.vue'
+import RoomsHolidaysMakeupView from '@/views/management/RoomsHolidaysMakeupView.vue'
 import TrainerScheduleView from '@/views/trainer/ScheduleView.vue'
 import TrainerClassSessionsView from '@/views/trainer/ClassSessionsView.vue'
 import TrainerClassSessionView from '@/views/trainer/ClassSessionView.vue'
@@ -40,6 +53,12 @@ import EvaluationsView from '@/views/EvaluationsView.vue'
 import TrialRegistrationView from '@/views/public/TrialRegistrationView.vue'
 import ResetPasswordView from '@/views/public/ResetPasswordView.vue'
 import ForgotPasswordView from '@/views/public/ForgotPasswordView.vue'
+import RegisterView from '@/views/public/RegisterView.vue'
+import CertificateVerifyView from '@/views/public/CertificateVerifyView.vue'
+import PublicWaitlistView from '@/views/public/PublicWaitlistView.vue'
+import PrivacyPolicyView from '@/views/public/PrivacyPolicyView.vue'
+import TermsConditionsView from '@/views/public/TermsConditionsView.vue'
+import AboutUsView from '@/views/public/AboutUsView.vue'
 import ManagementProgramView from '@/views/management/ProgramManagementView.vue'
 import PublicProgramsView from '@/views/public/PublicProgramsView.vue'
 import PublicProgramDetailView from '@/views/public/PublicProgramDetailView.vue'
@@ -60,6 +79,19 @@ import ManagementSchedulesView from '@/views/management/SchedulesView.vue'
 import ManagementAttendanceReportView from '@/views/management/AttendanceReportView.vue'
 import ManagementLeadsView from '@/views/management/LeadsView.vue'
 import ForbiddenView from '@/views/ForbiddenView.vue'
+import ProfileView from '@/views/ProfileView.vue'
+import HrDashboardView from '@/views/hr/HrDashboardView.vue'
+import HrOrganizationView from '@/views/hr/HrOrganizationView.vue'
+import HrEmployeesView from '@/views/hr/HrEmployeesView.vue'
+import HrEmployeeDetailView from '@/views/hr/HrEmployeeDetailView.vue'
+import HrAttendanceView from '@/views/hr/HrAttendanceView.vue'
+import HrLeaveOvertimeView from '@/views/hr/HrLeaveOvertimeView.vue'
+import EssPortalView from '@/views/ess/EssPortalView.vue'
+import HrPayrollView from '@/views/hr/HrPayrollView.vue'
+import HrReimbursementsView from '@/views/hr/HrReimbursementsView.vue'
+import HrPerformanceView from '@/views/hr/HrPerformanceView.vue'
+import HrRecruitmentView from '@/views/hr/HrRecruitmentView.vue'
+import PublicCareersView from '@/views/public/PublicCareersView.vue'
 
 // 1) Import, di dekat import view publik lain
 
@@ -97,6 +129,22 @@ const routes = [
   },
   { path: '/program', name: 'public.programs', component: PublicProgramsView },
   { path: '/program/:id', name: 'public.program-detail', component: PublicProgramDetailView },
+  { path: '/daftar', name: 'public.register', component: RegisterView, meta: { guestOnly: true } },
+  { path: '/waitlist', name: 'public.waitlist', component: PublicWaitlistView },
+  { path: '/verifikasi-sertifikat', name: 'public.certificate-verify', component: CertificateVerifyView },
+  { path: '/verifikasi-sertifikat/:code', name: 'public.certificate-detail', component: CertificateVerifyView },
+  { path: '/kebijakan-privasi', name: 'public.privacy', component: PrivacyPolicyView },
+  { path: '/syarat-ketentuan', name: 'public.terms', component: TermsConditionsView },
+  { path: '/tentang-kami', name: 'public.about', component: AboutUsView },
+  { path: '/karya', name: 'public.portfolio', component: PublicPortfolioView },
+  { path: '/kemitraan-sekolah', name: 'public.school-partnership', component: SchoolPartnershipView },
+  { path: '/cabang/:code', name: 'public.branch-detail', component: PublicBranchDetailView },
+  { path: '/blog', name: 'public.blog', component: PublicBlogView },
+  { path: '/blog/:slug', name: 'public.blog-detail', component: PublicBlogView },
+  { path: '/masuk-siswa', name: 'student.login', component: StudentLoginView },
+  { path: '/siswa', name: 'student.portal', component: StudentPortalView },
+  { path: '/karir', name: 'public.careers', component: PublicCareersView },
+  { path: '/karir/:slug', name: 'public.career-detail', component: PublicCareersView },
   {
     path: '/',
     component: AppLayout,
@@ -118,6 +166,7 @@ const routes = [
       { path: 'trainer/laporan-ekspo', name: 'trainer.expo', component: ExpoReportsView },
       { path: 'trainer/evaluasi-trial', name: 'trainer.trial', component: TrialEvaluationsView },
       { path: 'trainer/catatan-progres', name: 'trainer.progress-notes', component: ProgressNotesView },
+      { path: 'trainer/lms-tugas', name: 'trainer.lms-submissions', component: LmsModulesManageView },
       { path: 'trainer/evaluasi-siswa', name: 'trainer.evaluations', component: EvaluationsView },
 
             // ---- Developer (Modul 12: Manajemen Proyek) ----
@@ -138,8 +187,23 @@ const routes = [
       { path: 'portal/anak/:id/raport', name: 'portal.reports', component: PortalReportsView },
       { path: 'portal/tagihan', name: 'portal.invoices', component: PortalInvoicesView },
       { path: 'portal/jadwal', name: 'portal.schedule', component: PortalScheduleView },
+      { path: 'portal/materi', name: 'portal.lms', component: LmsMaterialsView },
       { path: 'portal/notifikasi', name: 'portal.notifications', component: PortalNotificationsView },
       { path: 'akses-ditolak', name: 'forbidden', component: ForbiddenView },
+      { path: 'profil', name: 'profile', component: ProfileView },
+
+      // ---- HR (Modul 11) ----
+      { path: 'hr', name: 'hr.dashboard', component: HrDashboardView, meta: { perm: 'manage employees' } },
+      { path: 'hr/organisasi', name: 'hr.organization', component: HrOrganizationView, meta: { perm: 'manage employees' } },
+      { path: 'hr/karyawan', name: 'hr.employees', component: HrEmployeesView, meta: { perm: 'manage employees' } },
+      { path: 'hr/karyawan/:id', name: 'hr.employee-detail', component: HrEmployeeDetailView, meta: { perm: 'manage employees' } },
+      { path: 'hr/absensi', name: 'hr.attendance', component: HrAttendanceView, meta: { perm: 'manage hr attendance' } },
+      { path: 'hr/cuti-lembur', name: 'hr.leaves', component: HrLeaveOvertimeView, meta: { perm: 'approve leaves' } },
+      { path: 'hr/payroll', name: 'hr.payroll', component: HrPayrollView, meta: { perm: 'manage payroll|view finance reports' } },
+      { path: 'hr/reimbursement', name: 'hr.reimbursements', component: HrReimbursementsView, meta: { perm: 'manage payroll' } },
+      { path: 'hr/kinerja', name: 'hr.performance', component: HrPerformanceView, meta: { perm: 'manage performance' } },
+      { path: 'hr/rekrutmen', name: 'hr.recruitment', component: HrRecruitmentView, meta: { perm: 'manage recruitment' } },
+      { path: 'ess', name: 'ess.portal', component: EssPortalView },
 
       // ---- Management ----
       { path: 'management', name: 'management.dashboard', component: BusinessDashboardView },
@@ -170,6 +234,12 @@ const routes = [
       { path: 'management/umur-piutang', name: 'management.aging', component: ManagementAgingReportView, meta: { perm: 'view finance reports' } },
       { path: 'management/laporan-pemasukan', name: 'management.income', component: ManagementIncomeReportView, meta: { perm: 'view finance reports' } },
       { path: 'management/integrasi', name: 'management.integrations', component: ManagementIntegrationTokensView, meta: { perm: 'manage integrations' } },
+      { path: 'management/komunikasi', name: 'management.integration-hub', component: IntegrationHubView, meta: { perm: 'manage integrations' } },
+      { path: 'management/voucher', name: 'management.vouchers', component: VouchersView, meta: { perm: 'manage programs|manage invoices' } },
+      { path: 'management/audit-log', name: 'management.audit-logs', component: AuditLogsView, meta: { perm: 'manage users|view dashboard' } },
+      { path: 'management/lms-modul', name: 'management.lms-modules', component: LmsModulesManageView, meta: { perm: 'manage programs|manage classes' } },
+      { path: 'management/kemitraan-blog', name: 'management.partnerships-blog', component: PartnershipsAndBlogView, meta: { perm: 'manage leads|manage programs' } },
+      { path: 'management/ruangan-libur', name: 'management.rooms-holidays', component: RoomsHolidaysMakeupView, meta: { perm: 'manage branches|manage classes|manage schedule' } },
       { path: 'management/pengaturan-pembayaran', name: 'management.payment-settings', component: ManagementPaymentSettingsView, meta: { perm: 'manage invoices' } },
       { path: 'management/hot-issue', name: 'management.hot-issues', component: ManagementHotIssuesView, meta: { perm: 'manage hot issues' } },
       {
@@ -266,6 +336,8 @@ export function resolveAccessRedirect(to, auth) {
   if (to.path.startsWith('/trainer') && !auth.isTrainer) return auth.homeRoute
   if (to.path.startsWith('/developer') && !auth.isDeveloper) return auth.homeRoute
   if (to.path.startsWith('/portal') && !auth.isParent) return auth.homeRoute
+  if (to.path.startsWith('/hr') && !auth.canAccessHr) return auth.homeRoute
+  if (to.path.startsWith('/ess') && auth.isParent) return auth.homeRoute
 
   if (to.path.startsWith('/management') && !auth.isManagement && !to.meta?.perm) {
     return { name: 'forbidden', query: { from: to.fullPath } }

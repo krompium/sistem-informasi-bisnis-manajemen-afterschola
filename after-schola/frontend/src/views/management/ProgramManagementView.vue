@@ -1,7 +1,8 @@
 <script setup>
-// Manajemen Program & Promosi — CRUD program. Jadwal trial diatur di menu Slot Trial.
+// Manajemen Program & Promosi — CRUD program termasuk kuota sesi/paket. Jadwal trial diatur di menu Slot Trial.
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
+import { confirmDialog, toast } from '@/lib/feedback'
 import { unwrap } from '@/lib/format'
 
 const TIPE_OPTIONS = [
@@ -20,6 +21,7 @@ function emptyForm() {
     tipe: 'online',
     description: '',
     price: '',
+    sessions_quota: 8,
     is_active: true,
   }
 }
@@ -61,9 +63,11 @@ async function submitCreate() {
       tipe: form.tipe,
       description: form.description,
       price: form.price,
+      sessions_quota: Number(form.sessions_quota || 8),
       is_active: form.is_active,
     })
     showCreate.value = false
+    toast.success('Program berhasil ditambahkan.')
     await loadPrograms()
   } catch (err) {
     const res = err?.response
@@ -86,6 +90,7 @@ function openEdit(program) {
     tipe: program.tipe,
     description: program.description ?? '',
     price: program.price,
+    sessions_quota: program.sessions_quota ?? 8,
     is_active: program.is_active,
   })
   editError.value = ''
@@ -103,9 +108,11 @@ async function submitEdit() {
       tipe: editForm.tipe,
       description: editForm.description,
       price: editForm.price,
+      sessions_quota: Number(editForm.sessions_quota || 8),
       is_active: editForm.is_active,
     })
     showEdit.value = false
+    toast.success('Perubahan program tersimpan.')
     await loadPrograms()
   } catch (err) {
     const res = err?.response
@@ -121,19 +128,22 @@ async function submitEdit() {
 async function toggleActive(program) {
   try {
     await api.put(`/programs/${program.id}`, { is_active: !program.is_active })
+    toast.success('Status program diperbarui.')
     await loadPrograms()
-  } catch (e) {
-    window.alert('Gagal mengubah status program.')
+  } catch {
+    toast.error('Gagal mengubah status program.')
   }
 }
 
 async function removeProgram(program) {
-  if (!window.confirm(`Hapus program "${program.name}"? Program yang sudah dipakai tidak bisa dihapus (nonaktifkan saja).`)) return
+  const ok = await confirmDialog(`Hapus program "${program.name}"? Program yang sudah dipakai tidak bisa dihapus (nonaktifkan saja).`, { title: 'Hapus Program?', confirmText: 'Ya, Hapus', danger: true })
+  if (!ok) return
   try {
     await api.delete(`/programs/${program.id}`)
+    toast.success('Program dihapus.')
     await loadPrograms()
   } catch (err) {
-    window.alert(err?.response?.data?.message || 'Gagal menghapus program.')
+    toast.error(err?.response?.data?.message || 'Gagal menghapus program.')
   }
 }
 
@@ -151,15 +161,9 @@ onMounted(() => {
   <div class="flex w-full flex-col pb-space-3xl">
     <div class="flex flex-col justify-between gap-space-md py-space-xl lg:flex-row lg:items-center">
       <div class="flex flex-col gap-space-2xs">
-        <span class="font-label-sm text-label-sm font-semibold uppercase tracking-widest text-secondary"
-          >Modul Program & Promosi</span
-        >
-        <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">
-          Program & Trial
-        </h1>
-        <p class="font-body-md text-body-md text-on-surface-variant">
-          Kelola daftar program dan biaya. Jadwal trial diatur di menu Slot Trial.
-        </p>
+        <span class="font-label-sm text-label-sm font-semibold uppercase tracking-widest text-secondary">Modul Program &amp; Promosi</span>
+        <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Program &amp; Trial</h1>
+        <p class="font-body-md text-body-md text-on-surface-variant">Kelola daftar program, biaya, dan kuota sesi per paket. Jadwal trial diatur di menu Slot Trial.</p>
       </div>
       <button
         class="inline-flex items-center gap-space-xs self-start rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 lg:self-center"
@@ -187,7 +191,7 @@ onMounted(() => {
       >
         <div class="flex flex-col">
           <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ p.name }}</span>
-          <span class="font-body-sm text-body-sm text-on-surface-variant">{{ formatPrice(p.price) }} • {{ [p.jenjang, p.tipe].filter(Boolean).join(' • ') }}</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">{{ formatPrice(p.price) }} • {{ p.sessions_quota ?? 8 }} sesi/paket • {{ [p.jenjang, p.tipe].filter(Boolean).join(' • ') }}</span>
         </div>
 
         <div class="flex items-center gap-space-xs sm:ml-auto">
@@ -216,134 +220,60 @@ onMounted(() => {
     </div>
 
     <!-- Modal tambah program -->
-    <div
-      v-if="showCreate"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm"
-      @click.self="showCreate = false"
-    >
+    <div v-if="showCreate" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm" @click.self="showCreate = false">
       <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface-container-lowest shadow-xl animate-fade-in">
         <div class="flex items-center justify-between border-b border-surface-container p-space-lg">
           <h2 class="font-headline-md text-headline-md font-bold text-on-surface">Tambah Program</h2>
-          <button class="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low" @click="showCreate = false">
-            <span class="material-symbols-outlined">close</span>
-          </button>
+          <button class="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low" @click="showCreate = false"><span class="material-symbols-outlined">close</span></button>
         </div>
-
         <form class="flex-1 overflow-y-auto p-space-lg" @submit.prevent="submitCreate">
           <div class="flex flex-col gap-space-md">
-            <div v-if="formError" class="flex items-center gap-space-xs rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container">
-              <span class="material-symbols-outlined text-[18px]">error</span>{{ formError }}
+            <div v-if="formError" class="flex items-center gap-space-xs rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container"><span class="material-symbols-outlined text-[18px]">error</span>{{ formError }}</div>
+            <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama Program</span><input v-model="form.name" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface" /></label>
+            <div class="grid grid-cols-2 gap-space-sm">
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Jenjang</span><select v-model="form.jenjang" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface"><option value="" disabled>Pilih jenjang</option><option v-for="j in JENJANG_OPTIONS" :key="j" :value="j">{{ j }}</option></select></label>
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tipe</span><select v-model="form.tipe" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface"><option v-for="t in TIPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option></select></label>
             </div>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama Program</span>
-              <input v-model="form.name" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Jenjang</span>
-              <select required v-model="form.jenjang" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15">
-                <option value="" disabled>Pilih jenjang</option>
-                <option v-for="j in JENJANG_OPTIONS" :key="j" :value="j">{{ j }}</option>
-              </select>
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tipe</span>
-              <select v-model="form.tipe" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15">
-                <option v-for="t in TIPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option>
-              </select>
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Deskripsi</span>
-              <textarea v-model="form.description" rows="3" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"></textarea>
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Biaya (Rp)</span>
-              <input v-model="form.price" type="number" min="0" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
-
-            <label class="flex items-center gap-space-xs">
-              <input type="checkbox" v-model="form.is_active" class="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary/30" />
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Aktifkan program ini</span>
-            </label>
+            <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Deskripsi</span><textarea v-model="form.description" rows="3" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface"></textarea></label>
+            <div class="grid grid-cols-2 gap-space-sm">
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Biaya (Rp)</span><input v-model="form.price" type="number" min="0" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface" /></label>
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Kuota Sesi / Paket</span><input v-model.number="form.sessions_quota" type="number" min="1" max="200" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface" /></label>
+            </div>
+            <label class="flex items-center gap-space-xs"><input v-model="form.is_active" type="checkbox" class="h-4 w-4 rounded border-outline-variant text-primary" /><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Aktifkan program ini</span></label>
           </div>
-
           <div class="mt-space-lg flex items-center justify-end gap-space-sm">
-            <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-label-lg text-on-surface hover:bg-surface-container" @click="showCreate = false">Batal</button>
-            <button type="submit" :disabled="saving" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 disabled:opacity-60">
-              <span v-if="saving" class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-              Simpan
-            </button>
+            <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-on-surface hover:bg-surface-container" @click="showCreate = false">Batal</button>
+            <button type="submit" :disabled="saving" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-on-primary shadow-sm disabled:opacity-60">Simpan</button>
           </div>
         </form>
       </div>
     </div>
 
     <!-- Modal edit program -->
-    <div
-      v-if="showEdit"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm"
-      @click.self="showEdit = false"
-    >
+    <div v-if="showEdit" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm" @click.self="showEdit = false">
       <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface-container-lowest shadow-xl animate-fade-in">
         <div class="flex items-center justify-between border-b border-surface-container p-space-lg">
           <h2 class="font-headline-md text-headline-md font-bold text-on-surface">Ubah Program</h2>
-          <button class="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low" @click="showEdit = false">
-            <span class="material-symbols-outlined">close</span>
-          </button>
+          <button class="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low" @click="showEdit = false"><span class="material-symbols-outlined">close</span></button>
         </div>
-
         <form class="flex-1 overflow-y-auto p-space-lg" @submit.prevent="submitEdit">
           <div class="flex flex-col gap-space-md">
-            <div v-if="editError" class="flex items-center gap-space-xs rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container">
-              <span class="material-symbols-outlined text-[18px]">error</span>{{ editError }}
+            <div v-if="editError" class="flex items-center gap-space-xs rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container"><span class="material-symbols-outlined text-[18px]">error</span>{{ editError }}</div>
+            <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama Program</span><input v-model="editForm.name" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface" /></label>
+            <div class="grid grid-cols-2 gap-space-sm">
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Jenjang</span><select v-model="editForm.jenjang" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface"><option value="" disabled>Pilih jenjang</option><option v-for="j in JENJANG_OPTIONS" :key="j" :value="j">{{ j }}</option></select></label>
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tipe</span><select v-model="editForm.tipe" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface"><option v-for="t in TIPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option></select></label>
             </div>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama Program</span>
-              <input v-model="editForm.name" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Jenjang</span>
-              <select required v-model="editForm.jenjang" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15">
-                <option value="" disabled>Pilih jenjang</option>
-                <option v-for="j in JENJANG_OPTIONS" :key="j" :value="j">{{ j }}</option>
-              </select>
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tipe</span>
-              <select v-model="editForm.tipe" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15">
-                <option v-for="t in TIPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option>
-              </select>
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Deskripsi</span>
-              <textarea v-model="editForm.description" rows="3" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"></textarea>
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Biaya (Rp)</span>
-              <input v-model="editForm.price" type="number" min="0" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
-
-            <label class="flex items-center gap-space-xs">
-              <input type="checkbox" v-model="editForm.is_active" class="h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary/30" />
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Aktifkan program ini</span>
-            </label>
+            <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Deskripsi</span><textarea v-model="editForm.description" rows="3" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface"></textarea></label>
+            <div class="grid grid-cols-2 gap-space-sm">
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Biaya (Rp)</span><input v-model="editForm.price" type="number" min="0" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface" /></label>
+              <label class="flex flex-col gap-1"><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Kuota Sesi / Paket</span><input v-model.number="editForm.sessions_quota" type="number" min="1" max="200" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-on-surface" /></label>
+            </div>
+            <label class="flex items-center gap-space-xs"><input v-model="editForm.is_active" type="checkbox" class="h-4 w-4 rounded border-outline-variant text-primary" /><span class="font-label-md text-label-md font-semibold text-on-surface-variant">Aktifkan program ini</span></label>
           </div>
-
           <div class="mt-space-lg flex items-center justify-end gap-space-sm">
-            <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-label-lg text-on-surface hover:bg-surface-container" @click="showEdit = false">Batal</button>
-            <button type="submit" :disabled="savingEdit" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 disabled:opacity-60">
-              <span v-if="savingEdit" class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-              Simpan Perubahan
-            </button>
+            <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-on-surface hover:bg-surface-container" @click="showEdit = false">Batal</button>
+            <button type="submit" :disabled="savingEdit" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-on-primary shadow-sm disabled:opacity-60">Simpan Perubahan</button>
           </div>
         </form>
       </div>

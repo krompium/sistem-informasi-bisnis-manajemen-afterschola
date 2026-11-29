@@ -4,6 +4,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import GoogleSignInButton from '@/components/GoogleSignInButton.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -25,6 +26,11 @@ const decorIcons = [
   'hub', 'biotech', 'precision_manufacturing', 'menu_book', 'developer_board',
   'calculate', 'deployed_code', 'draw',
 ]
+
+function onGoogleSuccess() {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : auth.homeRoute
+  router.push(redirect)
+}
 
 async function handleSubmit() {
   errorMessage.value = ''
@@ -135,9 +141,17 @@ async function handleSubmit() {
         <h1 class="font-headline-xl text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
           Login
         </h1>
-        <p class="mb-8 mt-2 font-body-md text-sm text-slate-500">
+        <p class="mb-6 mt-2 font-body-md text-sm text-slate-500">
           Masuk untuk mengakses dashboard sesuai peranmu
         </p>
+
+        <GoogleSignInButton class="mb-5" @success="onGoogleSuccess" @error="errorMessage = $event" />
+
+        <div class="mb-5 flex items-center gap-3 text-xs font-semibold text-slate-400">
+          <span class="h-px flex-1 bg-slate-200"></span>
+          <span>atau masuk dengan email &amp; password</span>
+          <span class="h-px flex-1 bg-slate-200"></span>
+        </div>
 
         <form class="space-y-5" @submit.prevent="handleSubmit">
           <!-- Email -->
@@ -231,8 +245,11 @@ async function handleSubmit() {
             </template>
           </button>
 
-          <p class="pt-2 text-center font-body-sm text-xs text-slate-400">
-            Sistem mendeteksi peran akun secara otomatis (Orang Tua / Trainer / Management / Keuangan / Developer)
+          <p class="pt-1 text-center text-sm text-slate-600">
+            Orang tua baru? <RouterLink to="/daftar" class="font-bold text-blue-600 hover:underline">Buat akun gratis</RouterLink>
+          </p>
+          <p class="pt-1 text-center font-body-sm text-xs text-slate-400">
+            Sistem mendeteksi peran akun secara otomatis (Orang Tua / Trainer / HR / Keuangan / Management / Developer)
           </p>
         </form>
       </div>

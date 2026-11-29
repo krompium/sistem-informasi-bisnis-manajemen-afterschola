@@ -19,6 +19,7 @@ class StoreProgramRequest extends FormRequest
             'tipe' => ['required', 'in:online,offline'],
             'description' => ['nullable', 'string'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'sessions_quota' => ['sometimes', 'integer', 'min:1', 'max:200'],
             'is_active' => ['boolean'],
         ];
     }

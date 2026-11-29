@@ -11,7 +11,7 @@ class ClassSession extends Model
 {
     protected $fillable = [
         'school_id', 'classroom_id', 'class_group_id', 'trainer_id',
-        'mode', 'date', 'start_time', 'end_time', 'meeting_no', 'is_locked', 'started_at', 'note',
+        'mode', 'branch_room_id', 'meeting_url', 'material_url', 'date', 'start_time', 'end_time', 'meeting_no', 'is_locked', 'started_at', 'note',
     ];
 
     // Sama dengan default kolom, agar instance baru (respons 201) tidak membawa is_locked = null.
@@ -74,5 +74,15 @@ class ClassSession extends Model
     public function trainerAttendances(): HasMany
     {
         return $this->hasMany(TrainerAttendance::class);
+    }
+
+    public function branchRoom(): BelongsTo
+    {
+        return $this->belongsTo(BranchRoom::class);
+    }
+
+    public function absenceNotices(): HasMany
+    {
+        return $this->hasMany(StudentAbsenceNotice::class);
     }
 }

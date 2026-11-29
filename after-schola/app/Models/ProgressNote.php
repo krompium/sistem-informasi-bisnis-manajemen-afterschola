@@ -12,7 +12,17 @@ class ProgressNote extends Model
     /** Staf yang boleh membaca catatan (per cabang): koordinator kelas dan peninjau raport (MGT-44). */
     public const STAFF_READ_PERMISSIONS = [...ClassGroup::STAFF_PERMISSIONS, 'review reports'];
 
-    protected $fillable = ['class_session_id', 'student_id', 'trainer_id', 'note'];
+    public const PORTFOLIO_CATEGORIES = ['game', 'website', 'mobile_app', 'robotik_iot', 'desain_animasi', 'lainnya'];
+
+    protected $fillable = [
+        'class_session_id', 'student_id', 'trainer_id', 'note',
+        'project_title', 'project_url', 'attachment_path', 'is_featured_portfolio', 'portfolio_category',
+    ];
+
+    protected function casts(): array
+    {
+        return ['is_featured_portfolio' => 'boolean'];
+    }
 
     public function classSession(): BelongsTo
     {
