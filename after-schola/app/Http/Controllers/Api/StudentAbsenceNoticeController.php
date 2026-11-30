@@ -8,13 +8,14 @@ use App\Models\Enrollment;
 use App\Models\MakeupClassCredit;
 use App\Models\Student;
 use App\Models\StudentAbsenceNotice;
+use App\Support\OperationalPolicy;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Parent child absence notice submission (+ automatic Make-Up Class Credit if submitted >= 4 hours before session). */
+/** Parent child absence notice submission (+ configurable Make-Up Class Credit notice window & expiry). */
 class StudentAbsenceNoticeController extends Controller
 {
     public function storeByParent(Request $request): JsonResponse
@@ -50,11 +51,12 @@ class StudentAbsenceNoticeController extends Controller
             ]
         );
 
-        // Auto-grant 1 Make-Up Class Credit if submitted at least 4 hours before session starts.
         $tz = config('app.display_timezone', 'Asia/Jakarta');
+        $noticeHours = OperationalPolicy::makeupCreditNoticeHours();
+        $expiryDays = OperationalPolicy::makeupCreditExpiryDays();
         $sessionStart = Carbon::parse($session->date->toDateString().' '.substr((string) ($session->start_time ?: '09:00'), 0, 5), $tz);
         $makeupCredit = null;
-        if (now($tz)->lte($sessionStart->copy()->subHours(4))) {
+        if (now($tz)->lte($sessionStart->copy()->subHours($noticeHours))) {
             $makeupCredit = MakeupClassCredit::firstOrCreate(
                 ['absence_notice_id' => $notice->id],
                 [
@@ -62,8 +64,8 @@ class StudentAbsenceNoticeController extends Controller
                     'branch_id' => $session->classGroup->branch_id,
                     'source_session_id' => $session->id,
                     'status' => 'available',
-                    'expires_at' => now($tz)->addDays(60)->toDateString(),
-                    'notes' => 'Kredit pengganti otomatis (izin '.$data['reason_type'].' H-4 jam)',
+                    'expires_at' => now($tz)->addDays($expiryDays)->toDateString(),
+                    'notes' => 'Kredit pengganti otomatis (izin '.$data['reason_type'].' H-'.$noticeHours.' jam)',
                 ]
             );
         }

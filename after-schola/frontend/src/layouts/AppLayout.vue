@@ -1,9 +1,12 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Shell aplikasi (desktop-first) mengikuti design system Stitch "Remix":
 // sidebar navy #0B2A5B + topbar sticky. Menu menyesuaikan peran user.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useBrandStore } from '@/stores/brand'
+import defaultLogoMark from '@/assets/brand/logo-mark.png'
 import api from '@/lib/api'
 import { formatDate, isOnsite, modeLabel, unwrap } from '@/lib/format'
 import { usePolling } from '@/lib/usePolling'
@@ -11,6 +14,7 @@ import HotIssueModal from '@/components/HotIssueModal.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
 
 const auth = useAuthStore()
+const brand = useBrandStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -105,6 +109,9 @@ const managementNav = [
       { label: 'Integrasi', icon: 'api', to: '/management/integrasi', perm: 'manage integrations' },
       { label: 'Gateway & Notifikasi', icon: 'hub', to: '/management/komunikasi', perm: 'manage integrations' },
       { label: 'Hot Issue', icon: 'campaign', to: '/management/hot-issue', perm: 'manage hot issues' },
+      { label: 'Brand, Banner & CMS', icon: 'palette', to: '/management/brand-cms', perm: 'manage programs|manage branches' },
+      { label: 'Template Dokumen PDF', icon: 'description', to: '/template-dokumen', perm: 'review reports|manage programs|manage invoices|manage payroll' },
+      { label: 'Aturan & Honor', icon: 'tune', to: '/pengaturan-operasional', perm: 'manage payroll|manage classes|review reports|manage programs|manage invoices' },
       { label: 'Audit Log', icon: 'history', to: '/management/audit-log', perm: 'manage users|view dashboard' },
     ],
   },
@@ -146,6 +153,8 @@ const financeNav = [
   { label: 'Laporan Pemasukan', icon: 'account_balance_wallet', to: '/management/laporan-pemasukan', perm: 'view finance reports' },
   { label: 'Rekap Absensi', icon: 'fact_check', to: '/management/rekap-absensi', perm: 'view all attendance|manage schedule|export trainer attendance' },
   { label: 'Pengaturan Pembayaran', icon: 'payments', to: '/management/pengaturan-pembayaran', perm: 'manage invoices' },
+  { label: 'Template Kuitansi PDF', icon: 'description', to: '/template-dokumen', perm: 'manage invoices' },
+  { label: 'Aturan Promo & Refund', icon: 'tune', to: '/pengaturan-operasional', perm: 'manage invoices' },
   { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
 ]
 
@@ -159,6 +168,8 @@ const hrNav = [
   { label: 'Reimbursement', icon: 'receipt', to: '/hr/reimbursement', perm: 'manage payroll' },
   { label: 'KPI & Kinerja', icon: 'trending_up', to: '/hr/kinerja', perm: 'manage performance' },
   { label: 'Rekrutmen (ATS)', icon: 'work', to: '/hr/rekrutmen', perm: 'manage recruitment' },
+  { label: 'Aturan Honor & Payroll', icon: 'tune', to: '/pengaturan-operasional', perm: 'manage payroll' },
+  { label: 'Template Slip Gaji PDF', icon: 'description', to: '/template-dokumen', perm: 'manage payroll' },
   { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
 ]
 
@@ -306,7 +317,10 @@ function markAllSeen() {
   notifItems.value = []
 }
 
-onMounted(loadNotifications)
+onMounted(() => {
+  brand.load()
+  loadNotifications()
+})
 // Poll every 30s to avoid flooding the API server.
 usePolling(loadNotifications, 30000)
 
@@ -331,18 +345,12 @@ async function handleLogout() {
       :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
     >
       <div class="flex flex-col">
-        <!-- Brand -->
+        <!-- Brand (Global Logo synchronized across all roles) -->
         <div class="flex items-center gap-space-sm px-space-md pb-space-lg">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-container">
-            <span class="material-symbols-outlined fill text-[20px] text-white">auto_stories</span>
-          </div>
+          <img :src="brand.logoUrl || defaultLogoMark" :alt="brand.brandName" class="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-xs" />
           <div class="flex flex-col">
-            <span class="font-headline-sm text-headline-sm font-bold tracking-tight text-on-primary"
-              >After Schola</span
-            >
-            <span class="font-label-sm text-label-sm uppercase tracking-wider text-[#ABC3FE]"
-              >Operasional</span
-            >
+            <span class="font-headline-sm text-headline-sm font-bold tracking-tight text-on-primary">{{ brand.brandName }}</span>
+            <span class="font-label-sm text-label-sm uppercase tracking-wider text-[#ABC3FE]">Operasional</span>
           </div>
         </div>
 

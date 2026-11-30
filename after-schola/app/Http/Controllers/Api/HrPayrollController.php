@@ -18,7 +18,10 @@ use App\Models\StaffAttendance;
 use App\Models\TrainerAssignment;
 use App\Models\TrainerAttendance;
 use App\Support\AuditLogger;
+use App\Support\BrandStudio;
+use App\Support\OperationalPolicy;
 use App\Support\PayrollCalculator;
+use App\Support\TrainerHonorCalculator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -28,12 +31,7 @@ use Illuminate\Validation\ValidationException;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
 
-/**
- * HR Payroll Engine (Patch 11 + 16 + 19):
- * - Regular Monthly (PP 58/2023 TER), Prorated Join/Resign, Unpaid Leave & Alpha Deduction
- * - Auto Mid-Year Resign & December PPh 21 Reconciliation (PMK 168/2023, B-04 fixed)
- * - THR Pro-rata (Permenaker 6/2016), Delete Draft (B-05), PDF, Excel & Bank CSV
- */
+/** HR Payroll Engine (Patch 11 + 16 + 19 + 22: OperationalPolicy, TrainerHonorCalculator & Dynamic Payslip PDF). */
 class HrPayrollController extends Controller
 {
     public function salaryStructures(Request $request)
@@ -143,7 +141,6 @@ class HrPayrollController extends Controller
         return new PayrollRunResource($payrollRun->load(['branch:id,code,name', 'generator:id,name', 'finalizer:id,name', 'items.branch:id,name']));
     }
 
-    /** B-05 fix: delete a draft payroll run and release any attached approved reimbursements. */
     public function destroy(Request $request, PayrollRun $payrollRun)
     {
         $this->ensureRunAccess($request->user(), $payrollRun);
@@ -206,7 +203,6 @@ class HrPayrollController extends Controller
         $periodEnd = Carbon::createFromFormat('Y-m', $data['period_month'])->endOfMonth()->toDateString();
         $yearPrefix = substr($data['period_month'], 0, 4).'-';
 
-        // Include active employees + employees whose end_date falls within this period (for final prorated pay & PMK 168 reconciliation).
         $employees = EmployeeProfile::visibleTo($actor)
             ->whereDate('join_date', '<=', $periodEnd)
             ->where(function ($q) use ($periodStart, $periodEnd) {
@@ -245,27 +241,20 @@ class HrPayrollController extends Controller
             $unpaidLeavesByEmp = $isThr ? collect() : LeaveRequest::whereIn('employee_profile_id', $empIds)
                 ->where('status', 'approved')
                 ->whereHas('leaveType', fn ($lt) => $lt->where('is_paid', false))
-                ->whereDate('start_date', '<=', $periodEnd)
-                ->whereDate('end_date', '>=', $periodStart)
+                ->whereDate('start_date', '<=', $periodEnd)->whereDate('end_date', '>=', $periodStart)
                 ->get()->groupBy('employee_profile_id');
             $reimbByEmp = $isThr ? collect() : Reimbursement::whereIn('employee_profile_id', $empIds)
                 ->where('status', 'approved')->whereNull('payroll_run_id')->whereDate('expense_date', '<=', $periodEnd)->get()->groupBy('employee_profile_id');
             $trainerAttByUser = $isThr ? collect() : TrainerAttendance::whereIn('trainer_id', $userIds)
                 ->whereIn('status', ['hadir', 'terlambat'])
                 ->whereHas('classSession', fn ($q) => $q->whereDate('date', '>=', $periodStart)->whereDate('date', '<=', $periodEnd))
-                ->with('classSession:id,class_group_id,date')->get()->groupBy('trainer_id');
+                ->with('classSession:id,class_group_id,date,mode')->get()->groupBy('trainer_id');
             $assignments = $isThr ? collect() : TrainerAssignment::whereIn('trainer_id', $userIds)->get()
                 ->keyBy(fn (TrainerAssignment $a) => $a->trainer_id.':'.$a->class_group_id);
 
-            // B-04 & Logic #13: load ALL finalized/paid items in the year (including same-month THR) for reconciliation.
             $ytdByEmp = $isThr ? collect() : PayrollItem::whereIn('employee_profile_id', $empIds)
-                ->whereHas('payrollRun', fn ($q) => $q
-                    ->whereIn('status', ['finalized', 'paid'])
-                    ->where('period_month', 'like', $yearPrefix.'%')
-                    ->where('period_month', '<=', $data['period_month'])
-                    ->whereKeyNot($run->id))
-                ->with('payrollRun:id,period_month,run_type')
-                ->get()->groupBy('employee_profile_id');
+                ->whereHas('payrollRun', fn ($q) => $q->whereIn('status', ['finalized', 'paid'])->where('period_month', 'like', $yearPrefix.'%')->where('period_month', '<=', $data['period_month'])->whereKeyNot($run->id))
+                ->with('payrollRun:id,period_month,run_type')->get()->groupBy('employee_profile_id');
 
             foreach ($employees as $emp) {
                 $struct = $emp->salaryStructure;
@@ -276,27 +265,44 @@ class HrPayrollController extends Controller
                 if ($isThr) {
                     $thrAmount = PayrollCalculator::calculateThrProrata($fullBase, $fullFixed, $emp->join_date->toDateString(), $periodEnd);
                     $calc = PayrollCalculator::calculate([
-                        'employment_type' => $emp->employment_type, 'ptkp_status' => $emp->ptkp_status,
-                        'base_salary' => 0, 'fixed_allowance' => 0, 'variable_allowance' => 0,
-                        'teaching_honor' => 0, 'overtime_pay' => 0, 'bonus_amount' => $thrAmount,
-                        'reimbursement_total' => 0, 'other_deductions' => 0,
-                        'bpjs_kesehatan_enrolled' => false, 'bpjs_tk_enrolled' => false,
+                        'employment_type' => $emp->employment_type,
+                        'ptkp_status' => $emp->ptkp_status,
+                        'base_salary' => 0,
+                        'fixed_allowance' => 0,
+                        'variable_allowance' => 0,
+                        'teaching_honor' => 0,
+                        'overtime_pay' => 0,
+                        'bonus_amount' => $thrAmount,
+                        'reimbursement_total' => 0,
+                        'other_deductions' => 0,
+                        'bpjs_kesehatan_enrolled' => false,
+                        'bpjs_tk_enrolled' => false,
                     ]);
                     PayrollItem::create([
-                        'payroll_run_id' => $run->id, 'employee_profile_id' => $emp->id, 'branch_id' => $emp->branch_id,
-                        'employee_code' => $emp->employee_code, 'employee_name' => $emp->user?->name ?? $emp->employee_code,
-                        'employment_type' => $emp->employment_type, 'ptkp_status' => $emp->ptkp_status,
-                        'base_salary' => 0, 'fixed_allowance' => 0, 'variable_allowance' => 0,
-                        'teaching_honor' => 0, 'overtime_pay' => 0, 'bonus_amount' => $thrAmount,
-                        'reimbursement_total' => 0, 'other_deductions' => 0,
-                        'bank_name' => $emp->bank_name, 'bank_account_number' => $emp->bank_account_number, 'bank_account_holder' => $emp->bank_account_holder,
+                        'payroll_run_id' => $run->id,
+                        'employee_profile_id' => $emp->id,
+                        'branch_id' => $emp->branch_id,
+                        'employee_code' => $emp->employee_code,
+                        'employee_name' => $emp->user?->name ?? $emp->employee_code,
+                        'employment_type' => $emp->employment_type,
+                        'ptkp_status' => $emp->ptkp_status,
+                        'base_salary' => 0,
+                        'fixed_allowance' => 0,
+                        'variable_allowance' => 0,
+                        'teaching_honor' => 0,
+                        'overtime_pay' => 0,
+                        'bonus_amount' => $thrAmount,
+                        'reimbursement_total' => 0,
+                        'other_deductions' => 0,
+                        'bank_name' => $emp->bank_name,
+                        'bank_account_number' => $emp->bank_account_number,
+                        'bank_account_holder' => $emp->bank_account_holder,
                         'notes' => 'THR Pro-rata (Permenaker 6/2016)',
                         ...$calc,
                     ]);
                     continue;
                 }
 
-                // Logic #3: Prorate base salary & fixed allowance for mid-month join/resign.
                 $prorate = PayrollCalculator::prorateFactor($emp->join_date->toDateString(), $emp->end_date?->toDateString(), $periodStart, $periodEnd);
                 $baseSalary = $prorate['is_prorated'] ? round($fullBase * $prorate['ratio'], 0) : $fullBase;
                 $fixedAllow = $prorate['is_prorated'] ? round($fullFixed * $prorate['ratio'], 0) : $fullFixed;
@@ -310,7 +316,6 @@ class HrPayrollController extends Controller
                 $lateDays = $attRows->where('status', 'terlambat')->count();
                 $alphaDays = $attRows->where('status', 'alpha')->count();
 
-                // Count unpaid leave days clipped to current payroll period.
                 $unpaidDays = 0.0;
                 foreach ($unpaidLeavesByEmp->get($emp->id, collect()) as $ul) {
                     $s = $ul->start_date->copy()->max(Carbon::parse($periodStart));
@@ -322,7 +327,7 @@ class HrPayrollController extends Controller
                 $deductDays = $unpaidDays + $alphaDays;
                 $otherDeductions = 0.0;
                 if ($deductDays > 0 && $emp->employment_type !== 'mitra_trainer' && ($fullBase + $fullFixed) > 0) {
-                    $dailyWage = ($fullBase + $fullFixed) / 22.0;
+                    $dailyWage = ($fullBase + $fullFixed) / (float) OperationalPolicy::unpaidLeaveWorkdaysDivisor();
                     $otherDeductions = min($baseSalary + $fixedAllow, round($dailyWage * $deductDays, 0));
                     $noteParts[] = "Potongan ketidakhadiran/unpaid leave ({$deductDays} hari)";
                 }
@@ -330,21 +335,14 @@ class HrPayrollController extends Controller
                 $otMinutes = (int) $overtimeByEmp->get($emp->id, collect())->sum('duration_minutes');
                 $hourlyRate = ($struct && $struct->overtime_hourly_rate !== null)
                     ? (float) $struct->overtime_hourly_rate
-                    : round((($fullBase + $fullFixed) / 173.0) * 1.5, 0);
+                    : round((($fullBase + $fullFixed) / (float) OperationalPolicy::overtimeDivisorHours()) * OperationalPolicy::overtimeMultiplier(), 0);
                 $otPay = $otMinutes > 0 ? round(($otMinutes / 60.0) * $hourlyRate, 0) : 0.0;
 
-                $sUtama = 0; $sAsisten = 0; $sPengganti = 0;
-                foreach ($trainerAttByUser->get($emp->user_id, collect()) as $ta) {
-                    $cgId = $ta->classSession?->class_group_id;
-                    $role = $cgId ? ($assignments->get($emp->user_id.':'.$cgId)?->role ?? 'pengganti') : 'utama';
-                    if ($role === 'utama') $sUtama++;
-                    elseif ($role === 'asisten') $sAsisten++;
-                    else $sPengganti++;
-                }
-                $teachingHonor = $struct ? round(
-                    $sUtama * (float) $struct->session_rate_utama + $sAsisten * (float) $struct->session_rate_asisten + $sPengganti * (float) $struct->session_rate_pengganti,
-                    2
-                ) : 0.0;
+                $honorData = TrainerHonorCalculator::calculate($emp->user_id, $struct, $trainerAttByUser->get($emp->user_id, collect()), $assignments);
+                $sUtama = $honorData['sessions_utama'];
+                $sAsisten = $honorData['sessions_asisten'];
+                $sPengganti = $honorData['sessions_pengganti'];
+                $teachingHonor = $honorData['teaching_honor'];
 
                 $reimbRows = $reimbByEmp->get($emp->id, collect());
                 $reimbTotal = round((float) $reimbRows->sum('amount'), 2);
@@ -353,16 +351,21 @@ class HrPayrollController extends Controller
                 }
 
                 $calc = PayrollCalculator::calculate([
-                    'employment_type' => $emp->employment_type, 'ptkp_status' => $emp->ptkp_status,
-                    'base_salary' => $baseSalary, 'fixed_allowance' => $fixedAllow, 'variable_allowance' => $variableAllow,
-                    'teaching_honor' => $teachingHonor, 'overtime_pay' => $otPay, 'bonus_amount' => 0,
-                    'reimbursement_total' => $reimbTotal, 'other_deductions' => $otherDeductions,
+                    'employment_type' => $emp->employment_type,
+                    'ptkp_status' => $emp->ptkp_status,
+                    'base_salary' => $baseSalary,
+                    'fixed_allowance' => $fixedAllow,
+                    'variable_allowance' => $variableAllow,
+                    'teaching_honor' => $teachingHonor,
+                    'overtime_pay' => $otPay,
+                    'bonus_amount' => 0,
+                    'reimbursement_total' => $reimbTotal,
+                    'other_deductions' => $otherDeductions,
                     'bpjs_kesehatan_enrolled' => $struct ? (bool) $struct->bpjs_kesehatan_enrolled : ($emp->employment_type !== 'mitra_trainer'),
                     'bpjs_tk_enrolled' => $struct ? (bool) $struct->bpjs_tk_enrolled : ($emp->employment_type !== 'mitra_trainer'),
                     'jkk_rate_percent' => $struct ? (float) $struct->jkk_rate_percent : 0.24,
                 ]);
 
-                // B-04 & Logic #13: Annual PPh 21 reconciliation for December OR mid-year resigning employee (PMK 168/2023).
                 $isMidYearFinal = $emp->end_date !== null
                     && $emp->end_date->toDateString() >= $periodStart
                     && $emp->end_date->toDateString() <= $periodEnd;
@@ -372,7 +375,6 @@ class HrPayrollController extends Controller
                     $annualTaxable = (float) $prevItems->sum('taxable_gross') + (float) $calc['taxable_gross'];
                     $annualJhtJp = (float) $prevItems->sum('bpjs_jht_employee') + (float) $prevItems->sum('bpjs_jp_employee') + (float) $calc['bpjs_jht_employee'] + (float) $calc['bpjs_jp_employee'];
                     $ytdTaxPaid = (float) $prevItems->sum('pph21_amount');
-                    // Count distinct regular months (exclude THR runs from inflating Biaya Jabatan months).
                     $prevMonths = $prevItems
                         ->filter(fn (PayrollItem $pi) => ($pi->payrollRun?->run_type ?? 'regular') !== 'thr')
                         ->map(fn (PayrollItem $pi) => $pi->payrollRun?->period_month)
@@ -391,15 +393,30 @@ class HrPayrollController extends Controller
                 }
 
                 PayrollItem::create([
-                    'payroll_run_id' => $run->id, 'employee_profile_id' => $emp->id, 'branch_id' => $emp->branch_id,
-                    'employee_code' => $emp->employee_code, 'employee_name' => $emp->user?->name ?? $emp->employee_code,
-                    'employment_type' => $emp->employment_type, 'ptkp_status' => $emp->ptkp_status,
-                    'work_days_present' => $presentDays, 'late_days' => $lateDays,
-                    'sessions_utama' => $sUtama, 'sessions_asisten' => $sAsisten, 'sessions_pengganti' => $sPengganti,
-                    'overtime_minutes' => $otMinutes, 'base_salary' => $baseSalary, 'fixed_allowance' => $fixedAllow,
-                    'variable_allowance' => $variableAllow, 'teaching_honor' => $teachingHonor, 'overtime_pay' => $otPay,
-                    'bonus_amount' => 0, 'reimbursement_total' => $reimbTotal, 'other_deductions' => $otherDeductions,
-                    'bank_name' => $emp->bank_name, 'bank_account_number' => $emp->bank_account_number, 'bank_account_holder' => $emp->bank_account_holder,
+                    'payroll_run_id' => $run->id,
+                    'employee_profile_id' => $emp->id,
+                    'branch_id' => $emp->branch_id,
+                    'employee_code' => $emp->employee_code,
+                    'employee_name' => $emp->user?->name ?? $emp->employee_code,
+                    'employment_type' => $emp->employment_type,
+                    'ptkp_status' => $emp->ptkp_status,
+                    'work_days_present' => $presentDays,
+                    'late_days' => $lateDays,
+                    'sessions_utama' => $sUtama,
+                    'sessions_asisten' => $sAsisten,
+                    'sessions_pengganti' => $sPengganti,
+                    'overtime_minutes' => $otMinutes,
+                    'base_salary' => $baseSalary,
+                    'fixed_allowance' => $fixedAllow,
+                    'variable_allowance' => $variableAllow,
+                    'teaching_honor' => $teachingHonor,
+                    'overtime_pay' => $otPay,
+                    'bonus_amount' => 0,
+                    'reimbursement_total' => $reimbTotal,
+                    'other_deductions' => $otherDeductions,
+                    'bank_name' => $emp->bank_name,
+                    'bank_account_number' => $emp->bank_account_number,
+                    'bank_account_holder' => $emp->bank_account_holder,
                     'notes' => $noteParts !== [] ? implode(' | ', $noteParts) : null,
                     ...$calc,
                 ]);
@@ -435,10 +452,16 @@ class HrPayrollController extends Controller
         $struct = $item->employeeProfile?->salaryStructure;
 
         $calc = PayrollCalculator::calculate([
-            'employment_type' => $item->employment_type, 'ptkp_status' => $item->ptkp_status,
-            'base_salary' => $item->base_salary, 'fixed_allowance' => $item->fixed_allowance, 'variable_allowance' => $item->variable_allowance,
-            'teaching_honor' => $item->teaching_honor, 'overtime_pay' => $item->overtime_pay,
-            'bonus_amount' => $bonus, 'reimbursement_total' => $item->reimbursement_total, 'other_deductions' => $otherDed,
+            'employment_type' => $item->employment_type,
+            'ptkp_status' => $item->ptkp_status,
+            'base_salary' => $item->base_salary,
+            'fixed_allowance' => $item->fixed_allowance,
+            'variable_allowance' => $item->variable_allowance,
+            'teaching_honor' => $item->teaching_honor,
+            'overtime_pay' => $item->overtime_pay,
+            'bonus_amount' => $bonus,
+            'reimbursement_total' => $item->reimbursement_total,
+            'other_deductions' => $otherDed,
             'bpjs_kesehatan_enrolled' => $run->run_type !== 'thr' && ($struct ? (bool) $struct->bpjs_kesehatan_enrolled : ($item->bpjs_kesehatan_employee > 0 || $item->bpjs_kesehatan_company > 0)),
             'bpjs_tk_enrolled' => $run->run_type !== 'thr' && ($struct ? (bool) $struct->bpjs_tk_enrolled : ($item->bpjs_jht_employee > 0 || $item->bpjs_jht_company > 0)),
             'jkk_rate_percent' => $struct ? (float) $struct->jkk_rate_percent : 0.24,
@@ -466,14 +489,8 @@ class HrPayrollController extends Controller
 
         DB::transaction(function () use ($payrollRun, $request) {
             $payrollRun->recalculateTotals();
-            $payrollRun->update([
-                'status' => 'finalized',
-                'finalized_by' => $request->user()->id,
-                'finalized_at' => now(),
-            ]);
-            Reimbursement::where('payroll_run_id', $payrollRun->id)
-                ->where('status', 'approved')
-                ->update(['status' => 'paid']);
+            $payrollRun->update(['status' => 'finalized', 'finalized_by' => $request->user()->id, 'finalized_at' => now()]);
+            Reimbursement::where('payroll_run_id', $payrollRun->id)->where('status', 'approved')->update(['status' => 'paid']);
         });
 
         AuditLogger::record($request, 'payroll.finalized', 'PayrollRun', $payrollRun->id, "Memfinalisasi payroll {$payrollRun->period_month} ({$payrollRun->run_type}) total THP Rp ".number_format((float) $payrollRun->total_net, 0, ',', '.'), $payrollRun->branch_id);
@@ -498,7 +515,7 @@ class HrPayrollController extends Controller
     {
         $this->ensureRunAccess($request->user(), $item->payrollRun);
         $item->load(['branch:id,name', 'payrollRun']);
-        $pdf = Pdf::loadView('exports.payslip', ['item' => $item, 'run' => $item->payrollRun]);
+        $pdf = Pdf::loadView('exports.payslip', ['item' => $item, 'run' => $item->payrollRun] + BrandStudio::pdfContext('payslip'));
 
         return $pdf->download('slip-gaji-'.$item->employee_code.'-'.$item->payrollRun->period_month.'.pdf');
     }
@@ -520,12 +537,12 @@ class HrPayrollController extends Controller
 
         foreach ($items as $i) {
             $writer->addRow(Row::fromValues([
-                $i->employee_code, $i->employee_name, $i->branch?->name ?? "-", $i->employment_type, $i->ptkp_status,
+                $i->employee_code, $i->employee_name, $i->branch?->name ?? '-', $i->employment_type, $i->ptkp_status,
                 $i->ter_category, $i->ter_rate_percent, $i->base_salary, $i->fixed_allowance, $i->variable_allowance,
                 $i->teaching_honor, $i->overtime_pay, $i->bonus_amount, $i->reimbursement_total, $i->gross_income,
                 $i->bpjs_kesehatan_employee, $i->bpjs_jht_employee, $i->bpjs_jp_employee, $i->pph21_amount,
                 $i->other_deductions, $i->total_deductions, $i->net_salary, $i->bpjsCompanyTotal(),
-                $i->bank_name ?? "", $i->bank_account_number ?? "", $i->bank_account_holder ?? "",
+                $i->bank_name ?? '', $i->bank_account_number ?? '', $i->bank_account_holder ?? '',
             ]));
         }
         $writer->close();
@@ -542,17 +559,22 @@ class HrPayrollController extends Controller
         $this->ensureRunAccess($request->user(), $payrollRun);
         $items = $payrollRun->items()->get();
 
-        $lines = ["NIP,Nama Karyawan,Bank,Nomor Rekening,Nama Pemilik Rekening,Nominal Transfer,Keterangan"];
+        $lines = ['NIP,Nama Karyawan,Bank,Nomor Rekening,Nama Pemilik Rekening,Nominal Transfer,Keterangan'];
         foreach ($items as $i) {
             if ($i->net_salary <= 0) {
                 continue;
             }
             $remark = ($payrollRun->run_type === 'thr' ? 'THR ' : 'Gaji ').$payrollRun->period_month.' '.$i->employee_code;
             $cols = [
-                $i->employee_code, $i->employee_name, $i->bank_name ?: "-", $i->bank_account_number ?: "-",
-                $i->bank_account_holder ?: $i->employee_name, number_format((float) $i->net_salary, 0, ".", ""), $remark,
+                $i->employee_code,
+                $i->employee_name,
+                $i->bank_name ?: '-',
+                $i->bank_account_number ?: '-',
+                $i->bank_account_holder ?: $i->employee_name,
+                number_format((float) $i->net_salary, 0, '.', ''),
+                $remark,
             ];
-            $lines[] = implode(",", array_map(fn ($v) => "\"".str_replace("\"", "\"\"", (string) $v)."\"", $cols));
+            $lines[] = implode(',', array_map(fn ($v) => '"'.str_replace('"', '""', (string) $v).'"', $cols));
         }
 
         $csv = "\xEF\xBB\xBF".implode("\r\n", $lines)."\r\n";

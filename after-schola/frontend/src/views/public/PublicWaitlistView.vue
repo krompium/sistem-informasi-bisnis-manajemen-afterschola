@@ -1,10 +1,12 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public Trial Waitlist (/waitlist) when desired trial slots are full.
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
+import TurnstileWidget from '@/components/TurnstileWidget.vue'
 
 const route = useRoute()
 const programs = ref([])
@@ -17,7 +19,9 @@ const form = reactive({
   branch_id: route.query.branch ? Number(route.query.branch) : '',
   child_name: '', education_level: 'sd', origin_school: '',
   parent_name: '', parent_email: '', parent_phone: '', preferred_schedule: '',
+  cf_turnstile_response: '',
 })
+const turnstile = ref(null)
 const inputCls = 'min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800'
 
 onMounted(async () => {
@@ -39,6 +43,7 @@ async function submit() {
     toast.success('Berhasil masuk daftar tunggu! Tim kami akan menghubungi via WhatsApp.')
   } catch (err) {
     error.value = apiErrorMessage(err, 'Gagal mengirim formulir daftar tunggu.')
+    turnstile.value?.reset()
   } finally {
     submitting.value = false
   }
@@ -49,7 +54,7 @@ async function submit() {
   <div class="min-h-screen bg-slate-50">
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-        <RouterLink to="/" class="font-extrabold text-[#0B2A5B]">AFTER SCHOLA</RouterLink>
+        <RouterLink to="/" class="flex items-center gap-2 font-extrabold text-[#0B2A5B]"><BrandLogo size="h-8" />AFTER SCHOLA</RouterLink>
         <RouterLink to="/daftar-trial" class="text-sm font-bold text-blue-700 hover:underline">Cek Jadwal Trial Tersedia</RouterLink>
       </div>
     </header>
@@ -78,6 +83,7 @@ async function submit() {
         </div>
         <input v-model="form.parent_email" type="email" required placeholder="Email (Gmail)" :class="inputCls" />
         <input v-model="form.preferred_schedule" placeholder="Preferensi Hari / Jam (mis. Sabtu pagi)" :class="inputCls" />
+        <TurnstileWidget ref="turnstile" v-model="form.cf_turnstile_response" />
         <button type="submit" :disabled="submitting" class="mt-2 min-h-[48px] rounded-full bg-[#1D4ED8] px-6 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
           {{ submitting ? 'Mengirim…' : 'Gabung Daftar Tunggu' }}
         </button>

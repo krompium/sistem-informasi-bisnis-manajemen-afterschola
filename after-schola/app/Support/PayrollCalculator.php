@@ -4,24 +4,22 @@ namespace App\Support;
 
 /**
  * Indonesian Payroll Engine compliant with:
- * - PP 58/2023 & PMK 168/2023: Monthly PPh 21 TER (Categories A, B, C) & Bukan Pegawai (50% x Pasal 17 UU HPP)
- * - BPJS Kesehatan (4% company / 1% employee, wage cap Rp12.000.000)
- * - BPJS Ketenagakerjaan 2026 (JHT 3.7%/2%, JP 2%/1% cap Rp11.086.300 per Mar 2026, JKK 0.24%+, JKM 0.30%)
+ * - PP 58/2023 & PMK 168/2023: Monthly PPh 21 TER (A, B, C), December/Resign Reconciliation & Bukan Pegawai
+ * - Permenaker 6/2016: THR Pro-rata & Prorate factor for mid-month join/resign
+ * - BPJS Kesehatan & BPJS Ketenagakerjaan 2026 caps (configurable via OperationalPolicy)
  */
 class PayrollCalculator
 {
     public const BPJS_KESEHATAN_CAP = 12_000_000.0;
 
-    /** Annual PTKP thresholds (UU HPP / PMK 168/2023) for December PPh 21 reconciliation. */
     public const PTKP_ANNUAL = [
         'TK/0' => 54_000_000.0, 'TK/1' => 58_500_000.0, 'TK/2' => 63_000_000.0, 'TK/3' => 67_500_000.0,
         'K/0' => 58_500_000.0, 'K/1' => 63_000_000.0, 'K/2' => 67_500_000.0, 'K/3' => 72_000_000.0,
     ];
 
-    // Surat BPJS Ketenagakerjaan No. B/1226/022026 (effective March 1, 2026).
     public const BPJS_JP_CAP_2026 = 11_086_300.0;
 
-    /** @var array<int, array{0: float, 1: float}> [upper_bound_inclusive, rate_percent] */
+    /** @var array<int, array{0: float, 1: float}> */
     private const TER_A = [
         [5_400_000, 0.00], [5_650_000, 0.25], [5_950_000, 0.50], [6_300_000, 0.75],
         [6_750_000, 1.00], [7_500_000, 1.25], [8_550_000, 1.50], [9_650_000, 1.75],
@@ -93,7 +91,6 @@ class PayrollCalculator
         return 34.0;
     }
 
-    /** Progressive Pasal 17 UU HPP tax on DPP (used for Mitra Trainer / Bukan Pegawai: DPP = 50% x gross). */
     public static function calculatePasal17(float $dpp): float
     {
         if ($dpp <= 0) {
@@ -122,12 +119,7 @@ class PayrollCalculator
         return round($tax, 0);
     }
 
-    /**
-     * Calculate full monthly payroll breakdown for one employee.
-     *
-     * @param  array<string, mixed>  $input
-     * @return array<string, float|string>
-     */
+    /** @param array<string, mixed> $input @return array<string, float|string> */
     public static function calculate(array $input): array
     {
         $employmentType = (string) ($input['employment_type'] ?? 'pkwt');
@@ -146,22 +138,22 @@ class PayrollCalculator
         $bpjsTkEnrolled = ! $isMitra && (bool) ($input['bpjs_tk_enrolled'] ?? false);
         $jkkRate = max(0.0, (float) ($input['jkk_rate_percent'] ?? 0.24));
 
-        // BPJS wage base = base salary + fixed allowances (not overtime/variable/reimbursement).
         $fixedWageBase = $baseSalary + $fixedAllowance;
+        $kesCap = (float) ($input['bpjs_kesehatan_cap'] ?? OperationalPolicy::bpjsKesehatanCap());
+        $jpCap = (float) ($input['bpjs_jp_cap'] ?? OperationalPolicy::bpjsJpCap());
 
-        $bpjsKesBase = $bpjsKesEnrolled ? min($fixedWageBase, self::BPJS_KESEHATAN_CAP) : 0.0;
+        $bpjsKesBase = $bpjsKesEnrolled ? min($fixedWageBase, $kesCap) : 0.0;
         $bpjsKesEmp = round($bpjsKesBase * 0.01, 0);
         $bpjsKesComp = round($bpjsKesBase * 0.04, 0);
 
         $bpjsJhtEmp = $bpjsTkEnrolled ? round($fixedWageBase * 0.02, 0) : 0.0;
         $bpjsJhtComp = $bpjsTkEnrolled ? round($fixedWageBase * 0.037, 0) : 0.0;
-        $bpjsJpBase = $bpjsTkEnrolled ? min($fixedWageBase, self::BPJS_JP_CAP_2026) : 0.0;
+        $bpjsJpBase = $bpjsTkEnrolled ? min($fixedWageBase, $jpCap) : 0.0;
         $bpjsJpEmp = round($bpjsJpBase * 0.01, 0);
         $bpjsJpComp = round($bpjsJpBase * 0.02, 0);
         $bpjsJkkComp = $bpjsTkEnrolled ? round($fixedWageBase * ($jkkRate / 100), 0) : 0.0;
         $bpjsJkmComp = $bpjsTkEnrolled ? round($fixedWageBase * 0.003, 0) : 0.0;
 
-        // Cash earnings excluding non-taxable expense reimbursements.
         $cashEarnings = round($baseSalary + $fixedAllowance + $variableAllowance + $teachingHonor + $overtimePay + $bonusAmount, 2);
         $grossIncome = round($cashEarnings + $reimbursementTotal, 2);
 
@@ -173,7 +165,6 @@ class PayrollCalculator
             $terRate = $taxableGross > 0 ? round(($pph21 / $taxableGross) * 100, 2) : 0.0;
         } else {
             $terCategory = self::terCategoryFor($ptkpStatus);
-            // Employer BPJS Kesehatan (4%), JKK, and JKM are taxable benefits per PMK 168/2023.
             $taxableGross = round($cashEarnings + $bpjsKesComp + $bpjsJkkComp + $bpjsJkmComp, 2);
             $terRate = self::lookupTerRate($terCategory, $taxableGross);
             $pph21 = round($taxableGross * ($terRate / 100), 0);
@@ -201,11 +192,7 @@ class PayrollCalculator
         ];
     }
 
-    /**
-     * Prorate monthly fixed wages when an employee joins after period start or leaves before period end.
-     *
-     * @return array{ratio: float, active_days: int, total_days: int, is_prorated: bool}
-     */
+    /** @return array{ratio: float, active_days: int, total_days: int, is_prorated: bool} */
     public static function prorateFactor(string $joinDate, ?string $endDate, string $periodStart, string $periodEnd): array
     {
         $pStart = \Carbon\Carbon::parse($periodStart)->startOfDay();
@@ -229,7 +216,6 @@ class PayrollCalculator
         return ['ratio' => $ratio, 'active_days' => $activeDays, 'total_days' => $totalDays, 'is_prorated' => $isProrated];
     }
 
-    /** Permenaker No. 6/2016 THR Pro-rata: >=12 mos = 1x fixed wage; 1..11 mos = (months/12) x fixed wage; <1 mo = 0. */
     public static function calculateThrProrata(float $baseSalary, float $fixedAllowance, string $joinDate, string $referenceDate): float
     {
         $fixedWage = max(0.0, $baseSalary + $fixedAllowance);
@@ -252,11 +238,7 @@ class PayrollCalculator
         return round(($fullMonths / 12.0) * $fixedWage, 0);
     }
 
-    /**
-     * PMK 168/2023 December PPh 21 Annual Reconciliation for permanent/contract employees.
-     *
-     * @return array{annual_pph21: float, december_pph21: float, biaya_jabatan: float, pkp: float}
-     */
+    /** @return array{annual_pph21: float, december_pph21: float, biaya_jabatan: float, pkp: float} */
     public static function calculateDecemberReconciliation(
         float $annualTaxableGross,
         float $annualJhtJpEmployee,
@@ -269,7 +251,6 @@ class PayrollCalculator
         $netAnnual = max(0.0, $annualTaxableGross - $biayaJabatan - max(0.0, $annualJhtJpEmployee));
         $ptkp = self::PTKP_ANNUAL[strtoupper(trim($ptkpStatus))] ?? 54_000_000.0;
         $rawPkp = max(0.0, $netAnnual - $ptkp);
-        // PKP is rounded down to the nearest Rp1.000 per UU PPh.
         $pkp = floor($rawPkp / 1000.0) * 1000.0;
         $annualPph21 = self::calculatePasal17($pkp);
         $decemberPph21 = max(0.0, round($annualPph21 - max(0.0, $ytdPph21Paid), 0));

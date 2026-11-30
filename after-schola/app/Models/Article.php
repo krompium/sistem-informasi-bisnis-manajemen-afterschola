@@ -13,7 +13,7 @@ class Article extends Model
     public const STATUSES = ['draft', 'published'];
 
     protected $fillable = [
-        'slug', 'title', 'category', 'excerpt', 'content', 'cover_image_url',
+        'slug', 'title', 'category', 'excerpt', 'content', 'cover_image_url', 'cover_image_path',
         'read_minutes', 'status', 'published_at', 'author_id',
     ];
 

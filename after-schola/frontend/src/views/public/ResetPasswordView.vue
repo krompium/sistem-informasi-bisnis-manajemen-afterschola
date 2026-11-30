@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Atur / reset password lewat tautan email (token + email di query). Dipakai email pendaftaran trial
 // (akun orang tua baru) dan alur lupa password. POST /api/reset-password.
 import { reactive, ref } from 'vue'
@@ -42,9 +43,7 @@ const inputCls =
 <template>
   <div class="flex min-h-screen w-full flex-col bg-white">
     <header class="flex items-center gap-2.5 px-6 py-5 sm:px-10">
-      <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-container">
-        <span class="material-symbols-outlined fill text-[20px] text-white">school</span>
-      </div>
+      <BrandLogo />
       <span class="text-[15px] font-bold tracking-tight text-[#0B2A5B]">AFTER SCHOLA</span>
     </header>
 

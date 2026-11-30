@@ -1,22 +1,23 @@
 <script setup>
-// Cabang (permission: manage branches) — daftar, tambah (hanya pusat/scope 'all'),
-// ubah, dan nonaktifkan. Cabang tidak dihapus: dinonaktifkan lewat is_active.
+// Cabang (permission: manage branches) + Upload Foto Cabang, Jam Operasional, Maps & WA.
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
+import { toast } from '@/lib/feedback'
 import { useAuthStore } from '@/stores/auth'
 import { unwrap } from '@/lib/format'
+import AssetDropzone from '@/components/AssetDropzone.vue'
+import SlideOverDrawer from '@/components/SlideOverDrawer.vue'
 
 const auth = useAuthStore()
-
 const loading = ref(true)
 const branches = ref([])
 const loadError = ref('')
-
 const showForm = ref(false)
-const editing = ref(null) // null = tambah baru
+const editing = ref(null)
 const saving = ref(false)
 const formError = ref('')
-const form = reactive({ name: '', code: '', address: '' })
+const form = reactive({ name: '', code: '', address: '', operating_hours: '', maps_url: '', whatsapp_number: '', photo: null })
+const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface'
 
 async function load() {
   loading.value = true
@@ -37,6 +38,10 @@ function openForm(branch = null) {
     name: branch?.name ?? '',
     code: branch?.code ?? '',
     address: branch?.address ?? '',
+    operating_hours: branch?.operating_hours ?? '',
+    maps_url: branch?.maps_url ?? '',
+    whatsapp_number: branch?.whatsapp_number ?? '',
+    photo: null,
   })
   formError.value = ''
   showForm.value = true
@@ -54,13 +59,23 @@ async function submit() {
   saving.value = true
   formError.value = ''
   try {
-    const payload = { name: form.name, code: form.code.toUpperCase(), address: form.address || null }
+    const fd = new FormData()
+    fd.append('name', form.name)
+    fd.append('code', form.code.toUpperCase())
+    if (form.address) fd.append('address', form.address)
+    if (form.operating_hours) fd.append('operating_hours', form.operating_hours)
+    if (form.maps_url) fd.append('maps_url', form.maps_url)
+    if (form.whatsapp_number) fd.append('whatsapp_number', form.whatsapp_number)
+    if (form.photo) fd.append('photo', form.photo)
+
     if (editing.value) {
-      await api.put(`/branches/${editing.value.id}`, payload)
+      fd.append('_method', 'PUT')
+      await api.post('/branches/' + editing.value.id, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     } else {
-      await api.post('/branches', payload)
+      await api.post('/branches', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     }
     showForm.value = false
+    toast.success('Data cabang & aset berhasil disimpan.')
     await load()
   } catch (err) {
     formError.value = errorMessage(err, 'Gagal menyimpan cabang.')
@@ -71,15 +86,11 @@ async function submit() {
 
 async function toggleActive(branch) {
   try {
-    await api.put(`/branches/${branch.id}`, {
-      name: branch.name,
-      code: branch.code,
-      address: branch.address,
-      is_active: !branch.is_active,
-    })
+    await api.put('/branches/' + branch.id, { name: branch.name, code: branch.code, address: branch.address, is_active: !branch.is_active })
+    toast.success('Status cabang diperbarui.')
     await load()
   } catch (err) {
-    window.alert(errorMessage(err, 'Gagal mengubah status cabang.'))
+    toast.error(errorMessage(err, 'Gagal mengubah status cabang.'))
   }
 }
 
@@ -89,110 +100,48 @@ onMounted(load)
 <template>
   <div class="flex w-full flex-col pb-space-3xl">
     <div class="flex flex-col justify-between gap-space-md py-space-xl lg:flex-row lg:items-center">
-      <div class="flex flex-col gap-space-2xs">
-        <span class="font-label-sm text-label-sm font-semibold uppercase tracking-widest text-secondary">Fondasi • Cabang</span>
+      <div>
+        <span class="font-label-sm font-semibold uppercase tracking-widest text-amber-700">Fondasi • Cabang</span>
         <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Cabang</h1>
-        <p class="font-body-md text-body-md text-on-surface-variant">
-          Lokasi operasional After Schola. Cabang menjadi batas data dan akses.
-        </p>
+        <p class="font-body-md text-on-surface-variant">Lokasi operasional, foto cabang, jam buka, dan kontak WhatsApp resmi.</p>
       </div>
-      <button
-        v-if="auth.hasAllBranches"
-        class="inline-flex items-center gap-space-xs self-start rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 lg:self-center"
-        @click="openForm()"
-      >
-        <span class="material-symbols-outlined text-[18px]">add_business</span>
-        <span>Tambah Cabang</span>
+      <button v-if="auth.hasAllBranches" class="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-xl brand-bg-primary px-5 text-sm font-bold text-white shadow-sm lg:self-center" @click="openForm()">
+        <span class="material-symbols-outlined text-[18px]">add_business</span><span>Tambah Cabang</span>
       </button>
     </div>
 
-    <div v-if="loading" class="space-y-space-sm">
-      <div v-for="i in 3" :key="i" class="h-14 animate-pulse rounded-xl bg-surface-container"></div>
-    </div>
-
-    <div v-else-if="loadError" class="rounded-2xl bg-error-container px-space-lg py-space-md font-body-md text-body-md text-on-error-container">
-      {{ loadError }}
-    </div>
-
-    <div v-else-if="!branches.length" class="rounded-2xl bg-surface-container-lowest px-space-lg py-space-2xl text-center">
-      <span class="material-symbols-outlined text-[36px] text-outline">store</span>
-      <p class="mt-space-sm font-headline-sm text-headline-sm text-on-surface">Belum ada cabang</p>
-    </div>
-
-    <div v-else class="overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm">
-      <div
-        v-for="b in branches"
-        :key="b.id"
-        class="flex flex-col gap-space-sm border-b border-surface-container px-space-md py-space-sm last:border-0 sm:flex-row sm:items-center"
-      >
-        <div class="flex items-center gap-space-sm">
-          <span class="flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg bg-primary-fixed px-2 text-[12px] font-bold text-primary">{{ b.code }}</span>
-          <div class="flex flex-col">
-            <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ b.name }}</span>
-            <span class="font-body-sm text-body-sm text-on-surface-variant">{{ b.address || 'Alamat belum diisi' }}</span>
+    <div v-if="loading" class="space-y-space-sm"><div v-for="i in 3" :key="i" class="h-14 animate-pulse rounded-xl bg-surface-container"></div></div>
+    <div v-else-if="loadError" class="rounded-2xl bg-error-container px-space-lg py-space-md text-on-error-container">{{ loadError }}</div>
+    <div v-else class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+      <div v-for="b in branches" :key="b.id" class="flex flex-col gap-3 border-b border-stone-100 px-space-md py-space-sm last:border-0 sm:flex-row sm:items-center">
+        <div class="flex items-center gap-3">
+          <img v-if="b.photo_url" :src="b.photo_url" :alt="b.name" class="h-11 w-14 shrink-0 rounded-xl object-cover" />
+          <span v-else class="flex h-10 min-w-12 shrink-0 items-center justify-center rounded-xl bg-primary-fixed px-2 text-xs font-bold text-primary">{{ b.code }}</span>
+          <div>
+            <span class="font-label-lg font-bold text-on-surface">{{ b.name }} ({{ b.code }})</span>
+            <p class="text-xs text-on-surface-variant">{{ b.address || 'Alamat belum diisi' }}<template v-if="b.operating_hours"> • {{ b.operating_hours }}</template></p>
           </div>
         </div>
-
-        <div class="flex items-center gap-space-xs sm:ml-auto">
-          <span
-            class="rounded-full px-2 py-0.5 font-label-sm text-label-sm font-semibold"
-            :class="b.is_active ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-surface-container text-outline'"
-          >{{ b.is_active ? 'Aktif' : 'Nonaktif' }}</span>
-          <button class="rounded-lg p-1.5 text-primary hover:bg-surface-container" :title="b.is_active ? 'Nonaktifkan' : 'Aktifkan'" @click="toggleActive(b)">
-            <span class="material-symbols-outlined text-[18px]">{{ b.is_active ? 'toggle_on' : 'toggle_off' }}</span>
-          </button>
-          <button class="rounded-lg p-1.5 text-secondary hover:bg-surface-container" title="Ubah cabang" @click="openForm(b)">
-            <span class="material-symbols-outlined text-[18px]">edit</span>
-          </button>
+        <div class="flex items-center gap-1.5 sm:ml-auto">
+          <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="b.is_active ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-surface-container text-outline'">{{ b.is_active ? 'Aktif' : 'Nonaktif' }}</span>
+          <button class="rounded-lg p-1.5 text-primary hover:bg-surface-container" @click="toggleActive(b)"><span class="material-symbols-outlined text-[18px]">{{ b.is_active ? 'toggle_on' : 'toggle_off' }}</span></button>
+          <button class="rounded-lg p-1.5 text-secondary hover:bg-surface-container" @click="openForm(b)"><span class="material-symbols-outlined text-[18px]">edit</span></button>
         </div>
       </div>
     </div>
 
-    <!-- Modal tambah / ubah cabang -->
-    <div
-      v-if="showForm"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm"
-      @click.self="showForm = false"
-    >
-      <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface-container-lowest shadow-xl animate-fade-in">
-        <div class="flex items-center justify-between border-b border-surface-container p-space-lg">
-          <h2 class="font-headline-md text-headline-md font-bold text-on-surface">{{ editing ? 'Ubah Cabang' : 'Tambah Cabang' }}</h2>
-          <button class="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container-low" @click="showForm = false">
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-
-        <form class="flex-1 overflow-y-auto p-space-lg" @submit.prevent="submit">
-          <div class="flex flex-col gap-space-md">
-            <div v-if="formError" class="flex items-center gap-space-xs rounded-lg bg-error-container px-space-sm py-space-xs font-body-sm text-body-sm text-on-error-container">
-              <span class="material-symbols-outlined text-[18px]">error</span>{{ formError }}
-            </div>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama</span>
-              <input v-model="form.name" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Kode <span class="font-normal text-outline">(2-10 huruf kapital/angka, dipakai di nomor invoice)</span></span>
-              <input v-model="form.code" required maxlength="10" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md uppercase text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
-
-            <label class="flex flex-col gap-1">
-              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Alamat <span class="font-normal text-outline">(opsional)</span></span>
-              <textarea v-model="form.address" rows="2" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"></textarea>
-            </label>
-          </div>
-
-          <div class="mt-space-lg flex items-center justify-end gap-space-sm">
-            <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-label-lg text-on-surface hover:bg-surface-container" @click="showForm = false">Batal</button>
-            <button type="submit" :disabled="saving" class="inline-flex items-center gap-space-xs rounded-xl bg-primary-container px-space-lg py-2.5 font-label-lg text-label-lg text-on-primary shadow-sm transition-all hover:opacity-95 active:scale-95 disabled:opacity-60">
-              <span v-if="saving" class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-              Simpan
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <SlideOverDrawer :open="showForm" :title="editing ? 'Ubah Cabang' : 'Tambah Cabang Baru'" subtitle="Profil Cabang & Foto Lokasi" @close="showForm = false">
+      <form class="flex flex-col gap-3 text-xs" @submit.prevent="submit">
+        <p v-if="formError" class="rounded-xl bg-error-container px-3 py-2 text-on-error-container">{{ formError }}</p>
+        <label class="font-bold">Nama Cabang<input v-model="form.name" required :class="inputCls" /></label>
+        <label class="font-bold">Kode Cabang (2-10 kapital/angka)<input v-model="form.code" required maxlength="10" class="uppercase" :class="inputCls" /></label>
+        <AssetDropzone label="Foto Lokasi / Lab Cabang" :existing-url="editing?.photo_url || ''" @select="form.photo = $event" />
+        <label class="font-bold">Alamat Lengkap<textarea v-model="form.address" rows="2" :class="inputCls"></textarea></label>
+        <label class="font-bold">Jam Operasional<input v-model="form.operating_hours" placeholder="Selasa-Minggu, 09:00-18:00 WIB" :class="inputCls" /></label>
+        <label class="font-bold">Link Google Maps<input v-model="form.maps_url" type="url" placeholder="https://maps.google.com/..." :class="inputCls" /></label>
+        <label class="font-bold">WhatsApp Cabang<input v-model="form.whatsapp_number" placeholder="628xxxxxxxx" :class="inputCls" /></label>
+        <button type="submit" :disabled="saving" class="min-h-[44px] rounded-xl brand-bg-primary text-sm font-bold text-white disabled:opacity-60">{{ saving ? 'Menyimpan…' : 'Simpan Cabang' }}</button>
+      </form>
+    </SlideOverDrawer>
   </div>
 </template>

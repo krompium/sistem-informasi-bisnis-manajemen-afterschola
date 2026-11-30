@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Daftar program aktif untuk publik (PUB-01). Tanpa login.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -52,7 +53,7 @@ onMounted(async () => {
   <div class="min-h-screen bg-slate-50 font-landing">
     <header class="bg-brandNavy text-white">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-        <RouterLink to="/" class="text-lg font-extrabold tracking-tight">AfterSchola</RouterLink>
+        <RouterLink to="/" class="flex items-center gap-2 text-lg font-extrabold tracking-tight"><BrandLogo tile size="h-9" />AfterSchola</RouterLink>
         <RouterLink :to="{ name: 'login' }" class="text-sm font-semibold text-white/90 hover:text-brandSun">Masuk</RouterLink>
       </div>
     </header>

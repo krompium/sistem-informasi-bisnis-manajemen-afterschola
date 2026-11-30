@@ -13,7 +13,7 @@ const tab = ref(canManageModules.value ? 'modules' : 'submissions')
 const modules = ref([])
 const programs = ref([])
 const submissions = ref([])
-const form = reactive({ program_level_id: '', sort_order: 1, title: '', tools_used: '', material_url: '', summary: '', assignment_prompt: '' })
+const form = reactive({ program_level_id: '', sort_order: 1, title: '', tools_used: '', material_url: '', video_url: '', summary: '', assignment_prompt: '', slide_pdf: null, starter_file: null })
 const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 text-sm'
 
 const allLevels = computed(() => programs.value.flatMap((p) => (p.levels || []).map((l) => ({ id: l.id, label: p.name + ' — ' + l.name }))))
@@ -34,9 +34,20 @@ async function load() {
 
 async function addModule() {
   try {
-    await api.post('/lms/modules', { ...form, program_level_id: Number(form.program_level_id) })
-    Object.assign(form, { title: '', summary: '', assignment_prompt: '', material_url: '' })
-    toast.success('Modul LMS ditambahkan.')
+    const fd = new FormData()
+    fd.append('program_level_id', String(form.program_level_id))
+    fd.append('sort_order', String(form.sort_order || 1))
+    fd.append('title', form.title)
+    if (form.tools_used) fd.append('tools_used', form.tools_used)
+    if (form.material_url) fd.append('material_url', form.material_url)
+    if (form.video_url) fd.append('video_url', form.video_url)
+    if (form.summary) fd.append('summary', form.summary)
+    if (form.assignment_prompt) fd.append('assignment_prompt', form.assignment_prompt)
+    if (form.slide_pdf) fd.append('slide_pdf', form.slide_pdf)
+    if (form.starter_file) fd.append('starter_file', form.starter_file)
+    await api.post('/lms/modules', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    Object.assign(form, { title: '', summary: '', assignment_prompt: '', material_url: '', video_url: '', slide_pdf: null, starter_file: null })
+    toast.success('Modul LMS & file materi ditambahkan.')
     await load()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Gagal menambahkan modul.'))
@@ -73,6 +84,9 @@ onMounted(load)
         <input v-model="form.title" required placeholder="Judul Modul" :class="inputCls" />
         <input v-model="form.tools_used" placeholder="Tools (Scratch / Python / Arduino)" :class="inputCls" />
         <input v-model="form.material_url" type="url" placeholder="Link Slide / Modul (opsional)" :class="inputCls" />
+                <input v-model="form.video_url" type="url" placeholder="Link Video Penjelasan (opsional)" :class="inputCls" />
+        <label class="text-xs font-semibold text-on-surface-variant">Upload Slide PDF<input type="file" accept=".pdf" :class="inputCls" @change="form.slide_pdf = $event.target.files?.[0] || null" /></label>
+        <label class="text-xs font-semibold text-on-surface-variant">Upload Starter Kit (.pdf/.zip/.png)<input type="file" accept=".pdf,.zip,image/png,image/jpeg" :class="inputCls" @change="form.starter_file = $event.target.files?.[0] || null" /></label>
         <input v-model="form.summary" placeholder="Ringkasan materi" :class="inputCls" />
         <textarea v-model="form.assignment_prompt" rows="2" placeholder="Instruksi proyek/tugas untuk siswa" :class="inputCls + ' sm:col-span-3'"></textarea>
         <button type="submit" class="min-h-[42px] rounded-xl bg-primary-container px-4 text-sm font-bold text-on-primary sm:col-span-3">Tambah Modul LMS</button>

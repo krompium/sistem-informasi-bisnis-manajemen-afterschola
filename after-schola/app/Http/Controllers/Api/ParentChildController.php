@@ -9,15 +9,14 @@ use App\Models\Lead;
 use App\Models\TrialSlot;
 use App\Notifications\TrialRegisteredNotification;
 use App\Support\EnrollmentFlow;
+use App\Support\OperationalPolicy;
 use App\Support\QontakWhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Portal Orang Tua (ORT-02..05 + Patch 19 Trial Reschedule).
- */
+/** Portal Orang Tua (ORT-02..05 + Patch 19/22 configurable Trial Reschedule). */
 class ParentChildController extends Controller
 {
     private const WITH = [
@@ -88,7 +87,7 @@ class ParentChildController extends Controller
         return new ParentChildResource($this->ownChild($request, $child));
     }
 
-    /** Reschedule child trial to another open slot (max 2x, releases old seat & clears no-show evaluation). */
+    /** Reschedule child trial to another open slot (configurable limit, releases old seat & clears no-show evaluation). */
     public function reschedule(Request $request, int $child)
     {
         $lead = $this->ownChild($request, $child);
@@ -96,8 +95,9 @@ class ParentChildController extends Controller
             'trial_slot_id' => ['required', 'integer', 'exists:trial_slots,id'],
         ]);
 
-        if ($lead->reschedule_count >= Lead::MAX_RESCHEDULES) {
-            throw ValidationException::withMessages(['trial_slot_id' => ['Batas penjadwalan ulang trial (maks. '.Lead::MAX_RESCHEDULES.' kali) telah tercapai. Hubungi admin cabang.']]);
+        $maxReschedules = OperationalPolicy::maxTrialReschedules();
+        if ($lead->reschedule_count >= $maxReschedules) {
+            throw ValidationException::withMessages(['trial_slot_id' => ['Batas penjadwalan ulang trial (maks. '.$maxReschedules.' kali) telah tercapai. Hubungi admin cabang.']]);
         }
         if ((int) $data['trial_slot_id'] === (int) $lead->trial_slot_id) {
             throw ValidationException::withMessages(['trial_slot_id' => ['Pilih slot jadwal trial yang berbeda dari jadwal saat ini.']]);
@@ -127,9 +127,12 @@ class ParentChildController extends Controller
             if ($parent->phone) {
                 $when = $fresh->trialSlot?->starts_at?->copy()->setTimezone(config('app.display_timezone'))->format('d/m/Y H:i') ?? '';
                 app(QontakWhatsAppService::class)->send(
-                    $parent->phone, $parent->name, 'trial_rescheduled',
+                    $parent->phone,
+                    $parent->name,
+                    'trial_rescheduled',
                     "Jadwal trial {$fresh->name} berhasil dipindahkan ke {$when} WIB ({$fresh->branch?->name}).",
-                    $fresh->branch_id, $parent
+                    $fresh->branch_id,
+                    $parent
                 );
             }
         } catch (\Throwable $e) {

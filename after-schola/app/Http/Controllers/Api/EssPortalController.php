@@ -25,8 +25,10 @@ use App\Models\SalaryStructure;
 use App\Models\StaffAttendance;
 use App\Models\TrainerAssignment;
 use App\Models\TrainerAttendance;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\BrandStudio;
 use App\Support\GeoFence;
+use App\Support\TrainerHonorCalculator;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +36,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Employee Self-Service (ESS) for all internal roles: geofenced attendance, leave & overtime requests. */
+/** Employee Self-Service (ESS): attendance, leave, overtime, reimbursements, KPI reviews, honor summary & dynamic payslip PDF. */
 class EssPortalController extends Controller
 {
     public function overview(Request $request): JsonResponse
@@ -79,6 +81,7 @@ class EssPortalController extends Controller
                 if ($existingBalances->has($t->id)) {
                     return (new LeaveBalanceResource($existingBalances->get($t->id)))->resolve();
                 }
+
                 return [
                     'id' => null,
                     'employee_profile_id' => $employee->id,
@@ -123,28 +126,20 @@ class EssPortalController extends Controller
             ->limit(8)
             ->get();
 
-        // Logic #12: Monthly teaching summary & estimated honor (especially relevant for Mitra Trainers).
         $monthStart = now($tz)->startOfMonth()->toDateString();
         $monthEnd = now($tz)->endOfMonth()->toDateString();
         $tAtt = TrainerAttendance::where('trainer_id', $employee->user_id)
             ->whereIn('status', ['hadir', 'terlambat'])
             ->whereHas('classSession', fn ($q) => $q->whereDate('date', '>=', $monthStart)->whereDate('date', '<=', $monthEnd))
-            ->with('classSession:id,class_group_id')
+            ->with('classSession:id,class_group_id,date,mode')
             ->get();
         $tAssign = TrainerAssignment::where('trainer_id', $employee->user_id)->get()->keyBy('class_group_id');
-        $sUtama = 0; $sAsisten = 0; $sPengganti = 0;
-        foreach ($tAtt as $ta) {
-            $cgId = $ta->classSession?->class_group_id;
-            $role = $cgId ? ($tAssign->get($cgId)?->role ?? 'pengganti') : 'utama';
-            if ($role === 'utama') $sUtama++;
-            elseif ($role === 'asisten') $sAsisten++;
-            else $sPengganti++;
-        }
         $struct = SalaryStructure::where('employee_profile_id', $employee->id)->first();
-        $estimatedHonor = $struct ? round(
-            $sUtama * (float) $struct->session_rate_utama + $sAsisten * (float) $struct->session_rate_asisten + $sPengganti * (float) $struct->session_rate_pengganti,
-            0
-        ) : 0.0;
+        $honorCalc = TrainerHonorCalculator::calculate($employee->user_id, $struct, $tAtt, $tAssign);
+        $sUtama = $honorCalc['sessions_utama'];
+        $sAsisten = $honorCalc['sessions_asisten'];
+        $sPengganti = $honorCalc['sessions_pengganti'];
+        $estimatedHonor = round($honorCalc['teaching_honor'], 0);
         $teachingSummary = [
             'month' => now($tz)->format('Y-m'),
             'sessions_utama' => $sUtama,
@@ -345,7 +340,6 @@ class EssPortalController extends Controller
             }
         }
 
-        // Detect teaching schedule conflicts if this employee is assigned to class sessions.
         $conflicts = ClassSession::where('trainer_id', $employee->user_id)
             ->whereDate('date', '>=', $data['start_date'])
             ->whereDate('date', '<=', $data['end_date'])
@@ -507,7 +501,7 @@ class EssPortalController extends Controller
         }
 
         $item->load(['branch:id,name', 'payrollRun']);
-        $pdf = Pdf::loadView('exports.payslip', ['item' => $item, 'run' => $run]);
+        $pdf = Pdf::loadView('exports.payslip', ['item' => $item, 'run' => $run] + BrandStudio::pdfContext('payslip'));
 
         return $pdf->download('slip-gaji-'.$item->employee_code.'-'.$run->period_month.'.pdf');
     }

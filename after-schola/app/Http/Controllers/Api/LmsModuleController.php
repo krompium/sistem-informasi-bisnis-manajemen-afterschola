@@ -9,6 +9,7 @@ use App\Models\ModuleSubmission;
 use App\Models\Program;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -51,10 +52,21 @@ class LmsModuleController extends Controller
             'summary' => ['nullable', 'string', 'max:3000'],
             'tools_used' => ['nullable', 'string', 'max:160'],
             'material_url' => ['nullable', 'url', 'max:500'],
+            'video_url' => ['nullable', 'url', 'max:500'],
+            'slide_pdf' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'starter_file' => ['nullable', 'file', 'mimes:pdf,zip,jpg,jpeg,png', 'max:10240'],
             'assignment_prompt' => ['nullable', 'string', 'max:3000'],
             'estimated_minutes' => ['sometimes', 'integer', 'min:15', 'max:600'],
             'is_published' => ['sometimes', 'boolean'],
         ]);
+
+        if ($slide = $request->file('slide_pdf')) {
+            $data['slide_pdf_path'] = $slide->storeAs('lms-materials', 'slide-'.Str::uuid().'.'.$slide->extension(), 'public');
+        }
+        if ($starter = $request->file('starter_file')) {
+            $data['starter_file_path'] = $starter->storeAs('lms-materials', 'starter-'.Str::uuid().'.'.$starter->extension(), 'public');
+        }
+        unset($data['slide_pdf'], $data['starter_file']);
 
         $module = LearningModule::create($data);
 
@@ -118,6 +130,9 @@ class LmsModuleController extends Controller
                     'summary' => $m->summary,
                     'tools_used' => $m->tools_used,
                     'material_url' => $m->material_url,
+                    'video_url' => $m->video_url,
+                    'slide_pdf_url' => $m->slide_pdf_path ? Storage::disk('public')->url($m->slide_pdf_path) : null,
+                    'starter_file_url' => $m->starter_file_path ? Storage::disk('public')->url($m->starter_file_path) : null,
                     'assignment_prompt' => $m->assignment_prompt,
                     'estimated_minutes' => $m->estimated_minutes,
                     'submission' => $sub ? [
@@ -266,6 +281,9 @@ class LmsModuleController extends Controller
             'summary' => $m->summary,
             'tools_used' => $m->tools_used,
             'material_url' => $m->material_url,
+            'video_url' => $m->video_url,
+            'slide_pdf_url' => $m->slide_pdf_path ? Storage::disk('public')->url($m->slide_pdf_path) : null,
+            'starter_file_url' => $m->starter_file_path ? Storage::disk('public')->url($m->starter_file_path) : null,
             'assignment_prompt' => $m->assignment_prompt,
             'estimated_minutes' => $m->estimated_minutes,
             'is_published' => (bool) $m->is_published,

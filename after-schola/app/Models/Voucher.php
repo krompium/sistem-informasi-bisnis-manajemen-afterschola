@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\OperationalPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -102,7 +103,6 @@ class Voucher extends Model
         }
 
         if ($this->is_sibling_only) {
-            // B-08 fix: require >= 2 distinct non-cancelled child names (prevents same-child duplicate abuse).
             $leadNames = Lead::where('parent_id', $parent->id)
                 ->where('status', '!=', 'not_continued')
                 ->pluck('name');
@@ -112,8 +112,9 @@ class Voucher extends Model
                 ->filter()
                 ->unique()
                 ->count();
-            if ($uniqueChildren < 2) {
-                throw ValidationException::withMessages(['code' => ['Promo kakak-beradik hanya berlaku bagi keluarga dengan minimal 2 anak berbeda yang aktif/terdaftar.']]);
+            $minChildren = OperationalPolicy::siblingMinChildren();
+            if ($uniqueChildren < $minChildren) {
+                throw ValidationException::withMessages(['code' => ['Promo kakak-beradik hanya berlaku bagi keluarga dengan minimal '.$minChildren.' anak berbeda yang aktif/terdaftar.']]);
             }
         }
     }

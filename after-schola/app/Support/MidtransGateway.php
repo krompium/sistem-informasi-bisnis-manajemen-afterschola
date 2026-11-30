@@ -28,13 +28,33 @@ class MidtransGateway
         return (string) config('services.midtrans.mode', 'mock');
     }
 
+    /**
+     * Secret untuk menandatangani notifikasi. Sejak 28 Okt 2026 Midtrans memakai Signature Secret Key
+     * (Settings > Access Keys), bukan Server Key lagi: SHA512(order_id + status_code + gross_amount + Signature Secret Key).
+     */
     public function signingSecret(): string
     {
+        return $this->acceptedSigningSecrets()[0] ?? '';
+    }
+
+    /**
+     * Secret yang diterima saat memverifikasi notifikasi, urut prioritas. Server Key tetap diterima sebagai cadangan
+     * untuk akun lama yang Signature Secret Key-nya masih sama dengan Server Key bawaan.
+     *
+     * @return list<string>
+     */
+    private function acceptedSigningSecrets(): array
+    {
         if ($this->mode() === 'mock') {
-            return (string) config('services.midtrans.mock_secret', 'midtrans-local-mock-secret');
+            return [(string) config('services.midtrans.mock_secret', 'midtrans-local-mock-secret')];
         }
 
-        return (string) config('services.midtrans.server_key', '');
+        $secrets = [
+            trim((string) config('services.midtrans.signature_secret_key', '')),
+            trim((string) config('services.midtrans.server_key', '')),
+        ];
+
+        return array_values(array_unique(array_filter($secrets, fn (string $s) => $s !== '')));
     }
 
     public function signature(string $orderId, string $statusCode, string $grossAmount): string
@@ -44,12 +64,17 @@ class MidtransGateway
 
     public function verifySignature(string $orderId, string $statusCode, string $grossAmount, string $providedSignature): bool
     {
-        $secret = $this->signingSecret();
-        if ($secret === '' || $providedSignature === '') {
+        if ($providedSignature === '') {
             return false;
         }
 
-        return hash_equals($this->signature($orderId, $statusCode, $grossAmount), $providedSignature);
+        foreach ($this->acceptedSigningSecrets() as $secret) {
+            if (hash_equals(hash('sha512', $orderId.$statusCode.$grossAmount.$secret), $providedSignature)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function createCheckout(Invoice $invoice, string $channel, User $actor): PaymentGatewayTransaction

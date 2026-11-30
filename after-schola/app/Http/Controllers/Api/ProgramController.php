@@ -7,6 +7,8 @@ use App\Http\Requests\StoreProgramRequest;
 use App\Http\Requests\UpdateProgramRequest;
 use App\Http\Resources\ProgramResource;
 use App\Models\Program;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ProgramController extends Controller
@@ -18,7 +20,16 @@ class ProgramController extends Controller
 
     public function store(StoreProgramRequest $request)
     {
-        $program = Program::create($request->validated());
+        $data = $request->validated();
+        if ($cover = $request->file('cover_image')) {
+            $data['cover_image_path'] = $cover->storeAs('program-assets', 'cover-'.Str::uuid().'.'.$cover->extension(), 'public');
+        }
+        if ($pdf = $request->file('syllabus_pdf')) {
+            $data['syllabus_pdf_path'] = $pdf->storeAs('program-assets', 'syllabus-'.Str::uuid().'.'.$pdf->extension(), 'public');
+        }
+        unset($data['cover_image'], $data['syllabus_pdf']);
+
+        $program = Program::create($data);
 
         return (new ProgramResource($program->load(['levels', 'rubricCriteria'])))->response()->setStatusCode(201);
     }
@@ -30,9 +41,24 @@ class ProgramController extends Controller
 
     public function update(UpdateProgramRequest $request, Program $program)
     {
-        $program->update($request->validated());
+        $data = $request->validated();
+        if ($cover = $request->file('cover_image')) {
+            if ($program->cover_image_path && Storage::disk('public')->exists($program->cover_image_path)) {
+                Storage::disk('public')->delete($program->cover_image_path);
+            }
+            $data['cover_image_path'] = $cover->storeAs('program-assets', 'cover-'.Str::uuid().'.'.$cover->extension(), 'public');
+        }
+        if ($pdf = $request->file('syllabus_pdf')) {
+            if ($program->syllabus_pdf_path && Storage::disk('public')->exists($program->syllabus_pdf_path)) {
+                Storage::disk('public')->delete($program->syllabus_pdf_path);
+            }
+            $data['syllabus_pdf_path'] = $pdf->storeAs('program-assets', 'syllabus-'.Str::uuid().'.'.$pdf->extension(), 'public');
+        }
+        unset($data['cover_image'], $data['syllabus_pdf']);
 
-        return new ProgramResource($program->load(['levels', 'rubricCriteria']));
+        $program->update($data);
+
+        return new ProgramResource($program->fresh()->load(['levels', 'rubricCriteria']));
     }
 
     public function destroy(Program $program)
@@ -48,8 +74,6 @@ class ProgramController extends Controller
         return response()->noContent();
     }
 
-    // Publik (PUB-01, PUB-02). Tanpa rubrik. Slot trial ada di /public/trial-slots.
-    // TODO(nanti): cabang tersedia per program (PUB-01) — kini turunan dari slot trial.
     public function publicIndex()
     {
         return ProgramResource::collection(

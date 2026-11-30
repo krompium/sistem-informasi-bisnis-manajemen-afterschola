@@ -39,6 +39,9 @@ import PartnershipsAndBlogView from '@/views/management/PartnershipsAndBlogView.
 import StudentLoginView from '@/views/public/StudentLoginView.vue'
 import StudentPortalView from '@/views/public/StudentPortalView.vue'
 import RoomsHolidaysMakeupView from '@/views/management/RoomsHolidaysMakeupView.vue'
+import BrandCmsStudioView from '@/views/management/BrandCmsStudioView.vue'
+import DocumentTemplatesView from '@/views/DocumentTemplatesView.vue'
+import OperationalSettingsView from '@/views/OperationalSettingsView.vue'
 import TrainerScheduleView from '@/views/trainer/ScheduleView.vue'
 import TrainerClassSessionsView from '@/views/trainer/ClassSessionsView.vue'
 import TrainerClassSessionView from '@/views/trainer/ClassSessionView.vue'
@@ -191,6 +194,8 @@ const routes = [
       { path: 'portal/notifikasi', name: 'portal.notifications', component: PortalNotificationsView },
       { path: 'akses-ditolak', name: 'forbidden', component: ForbiddenView },
       { path: 'profil', name: 'profile', component: ProfileView },
+      { path: 'template-dokumen', name: 'document-templates', component: DocumentTemplatesView, meta: { perm: 'review reports|manage programs|manage invoices|manage payroll' } },
+      { path: 'pengaturan-operasional', name: 'operational-settings', component: OperationalSettingsView, meta: { perm: 'manage payroll|manage classes|review reports|manage programs|manage invoices' } },
 
       // ---- HR (Modul 11) ----
       { path: 'hr', name: 'hr.dashboard', component: HrDashboardView, meta: { perm: 'manage employees' } },
@@ -240,6 +245,7 @@ const routes = [
       { path: 'management/lms-modul', name: 'management.lms-modules', component: LmsModulesManageView, meta: { perm: 'manage programs|manage classes' } },
       { path: 'management/kemitraan-blog', name: 'management.partnerships-blog', component: PartnershipsAndBlogView, meta: { perm: 'manage leads|manage programs' } },
       { path: 'management/ruangan-libur', name: 'management.rooms-holidays', component: RoomsHolidaysMakeupView, meta: { perm: 'manage branches|manage classes|manage schedule' } },
+      { path: 'management/brand-cms', name: 'management.brand-cms', component: BrandCmsStudioView, meta: { perm: 'manage programs|manage branches' } },
       { path: 'management/pengaturan-pembayaran', name: 'management.payment-settings', component: ManagementPaymentSettingsView, meta: { perm: 'manage invoices' } },
       { path: 'management/hot-issue', name: 'management.hot-issues', component: ManagementHotIssuesView, meta: { perm: 'manage hot issues' } },
       {

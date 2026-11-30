@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public SEO Branch Detail Page (/cabang/:code): address, maps, live trial slots, open careers & student works.
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -26,7 +27,7 @@ onMounted(async () => {
   <div class="min-h-screen bg-slate-50 text-slate-800">
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <RouterLink to="/" class="font-extrabold text-[#0B2A5B]">AFTER SCHOLA</RouterLink>
+        <RouterLink to="/" class="flex items-center gap-2 font-extrabold text-[#0B2A5B]"><BrandLogo size="h-8" />AFTER SCHOLA</RouterLink>
         <RouterLink to="/daftar-trial" class="rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-[#0B2A5B]">Daftar Trial</RouterLink>
       </div>
     </header>

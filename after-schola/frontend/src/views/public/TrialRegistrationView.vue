@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Form publik pendaftaran trial (Modul 2, PUB-03..05). Tanpa login.
 // POST /api/public/trial-registrations: memesan slot, membuat akun orang tua, dan mengirim email
 // konfirmasi berisi tautan atur password. Slot dan program dipilih dari /api/public/*.
@@ -18,6 +19,7 @@ const loadingSlots = ref(false)
 const saving = ref(false)
 const result = ref(null) // data lead dari respons 201; menandai pendaftaran terkirim
 const turnstileToken = ref('')
+const turnstile = ref(null)
 const hasLoggedInToken = computed(() => typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_TOKEN_KEY))
 const formError = ref('')
 const fieldErrors = ref({})
@@ -102,6 +104,7 @@ async function submit() {
     })
     result.value = data.data ?? data
   } catch (err) {
+    turnstile.value?.reset()
     const res = err?.response
     if (res?.status === 422) {
       fieldErrors.value = res.data?.errors ?? {}
@@ -128,9 +131,7 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
   <div class="flex min-h-screen w-full flex-col bg-white">
     <!-- Header brand -->
     <header class="flex items-center gap-2.5 px-6 py-5 sm:px-10">
-      <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-container">
-        <span class="material-symbols-outlined fill text-[20px] text-white">school</span>
-      </div>
+      <BrandLogo />
       <span class="text-[15px] font-bold tracking-tight text-[#0B2A5B]">AFTER SCHOLA</span>
     </header>
 
@@ -264,7 +265,8 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
             Saya menyetujui <RouterLink to="/kebijakan-privasi" class="font-semibold text-blue-700 underline">Kebijakan Privasi (UU PDP)</RouterLink> dan <RouterLink to="/syarat-ketentuan" class="font-semibold text-blue-700 underline">Syarat &amp; Ketentuan</RouterLink> After Schola.
           </span>
         </label>
-        <TurnstileWidget v-model="turnstileToken" />
+        <TurnstileWidget ref="turnstile" v-model="turnstileToken" />
+        <span v-if="fieldErrors.cf_turnstile_response" class="-mt-2 font-body-sm text-xs text-error">{{ fieldErrors.cf_turnstile_response[0] }}</span>
         <span v-if="fieldErrors.consent" class="-mt-2 font-body-sm text-xs text-error">{{ fieldErrors.consent[0] }}</span>
 
         <button
