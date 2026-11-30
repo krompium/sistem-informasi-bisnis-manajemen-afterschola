@@ -60,6 +60,9 @@ use App\Http\Controllers\Api\SchoolController;
 use App\Http\Controllers\Api\BranchOperationsController;
 use App\Http\Controllers\Api\ParentDirectEnrollmentController;
 use App\Http\Controllers\Api\StudentAbsenceNoticeController;
+use App\Http\Controllers\Api\BrandCmsController;
+use App\Http\Controllers\Api\DocumentTemplateController;
+use App\Http\Controllers\Api\OperationalSettingController;
 use App\Http\Controllers\Api\StudentPortalController;
 use App\Http\Controllers\Api\StudentAttendanceController;
 use App\Http\Controllers\Api\StudentController;
@@ -124,6 +127,7 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/public/programs/{program}', [ProgramController::class, 'publicShow']);
     Route::get('/public/auth-config', [GoogleAuthController::class, 'publicConfig']);
     Route::get('/public/portal-summary', [PublicPortalController::class, 'summary']);
+    Route::get('/public/brand', [BrandCmsController::class, 'publicBrand']);
     Route::get('/public/certificates/{code}', [PublicCertificateController::class, 'show']);
     Route::get('/public/portfolios', [PublicPortfolioController::class, 'index']);
     Route::get('/public/branches/{code}', [PublicBranchController::class, 'show']);
@@ -351,6 +355,24 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
 
     // Audit Trail aksi sensitif (SYS-06)
     Route::get('/audit-logs', [ActivityLogController::class, 'index'])->middleware('permission:manage users|view dashboard');
+
+    // Patch 22 — Brand Global, Landing CMS, Promo Banners, Role-Owned Document Templates & Operational Policy Engine
+    Route::middleware('permission:manage programs|manage branches')->group(function () {
+        Route::get('/brand-settings', [BrandCmsController::class, 'showBrand']);
+        Route::post('/brand-settings', [BrandCmsController::class, 'updateBrand']);
+        Route::put('/brand-settings', [BrandCmsController::class, 'updateBrand']);
+        Route::get('/promo-banners', [BrandCmsController::class, 'banners']);
+        Route::post('/promo-banners', [BrandCmsController::class, 'storeBanner']);
+        Route::post('/promo-banners/{banner}', [BrandCmsController::class, 'updateBanner']);
+        Route::put('/promo-banners/{banner}', [BrandCmsController::class, 'updateBanner']);
+        Route::delete('/promo-banners/{banner}', [BrandCmsController::class, 'destroyBanner']);
+    });
+    Route::get('/document-templates', [DocumentTemplateController::class, 'index']);
+    Route::get('/document-templates/{docType}', [DocumentTemplateController::class, 'show']);
+    Route::post('/document-templates/{docType}', [DocumentTemplateController::class, 'update']);
+    Route::put('/document-templates/{docType}', [DocumentTemplateController::class, 'update']);
+    Route::get('/operational-settings', [OperationalSettingController::class, 'show']);
+    Route::put('/operational-settings', [OperationalSettingController::class, 'update']);
 
     // Patch 20 — Ruangan Cabang, Hari Libur Nasional & Make-Up Class Credit
     Route::middleware('permission:manage branches|manage classes|manage schedule')->group(function () {

@@ -14,13 +14,17 @@ const canCuratePortfolio = computed(() => auth.can('manage programs') || auth.ca
 
 const inputCls = 'w-full rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface'
 
-const QUICK_TAGS = [
+const QUICK_TAGS = ref([
   'Fokus sangat baik selama sesi.',
   'Aktif bertanya dan antusias berdiskusi.',
   'Berhasil menyelesaikan latihan mandiri.',
   'Kerja sama tim sangat baik.',
   'Perlu latihan tambahan di rumah.',
-]
+])
+api.get('/operational-settings').then((res) => {
+  const tags = res.data?.data?.trainer_quick_tags
+  if (Array.isArray(tags) && tags.length) QUICK_TAGS.value = tags
+}).catch(() => {})
 
 const classes = ref([])
 const roster = ref([])

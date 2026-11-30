@@ -195,5 +195,33 @@ class CommercialShowcaseSeeder extends Seeder
             'content' => "Anak yang gemar merakit LEGO dan penasaran bagaimana sensor bekerja biasanya sangat antusias di kelas Robotik & IoT. Sementara anak yang suka bercerita, menggambar karakter, dan merancang game sangat cocok memulai dari jalur Coding & Game Development.\n\nGunakan fitur Pencari Kelas Cepat di halaman depan After Schola untuk mencoba trial gratis terlebih dahulu!",
             'read_minutes' => 3, 'status' => 'published', 'published_at' => now()->subDays(2), 'author_id' => $hrHq->id,
         ]);
+
+        // Patch 22: Seed Global Brand, 2 Promo Banners, 4 Document Templates & Demo Trainer Honor Defaults
+        \App\Support\BrandStudio::brand();
+        foreach (\App\Models\DocumentTemplate::DOC_TYPES as $dt) {
+            \App\Support\BrandStudio::template($dt);
+        }
+        \App\Models\PromoBanner::firstOrCreate(['title' => 'CROC 2026 — Coding & Robotic Competition Bandung'], [
+            'branch_id' => null, 'placement' => 'both', 'badge' => 'EVENT NASIONAL',
+            'subtitle' => 'Kompetisi Coding & Robotik tingkat nasional untuk jenjang SD, SMP & SMA di Bandung.',
+            'cta_text' => 'Daftar Kompetisi', 'cta_url' => '/daftar-trial', 'bg_color' => '#0B2A5B',
+            'starts_at' => now()->subDays(5)->toDateString(), 'ends_at' => now()->addDays(45)->toDateString(),
+            'sort_order' => 1, 'is_active' => true, 'created_by' => $hrHq->id,
+        ]);
+        \App\Models\PromoBanner::firstOrCreate(['title' => 'Promo Kakak-Beradik Hemat 20%'], [
+            'branch_id' => null, 'placement' => 'slider', 'badge' => 'PROMO KELUARGA',
+            'subtitle' => 'Daftarkan 2 anak berbeda atau ikuti program unggulan dengan kode promo SIBLING20.',
+            'cta_text' => 'Lihat Program', 'cta_url' => '/program', 'voucher_code' => 'SIBLING20', 'bg_color' => '#1E3A8A',
+            'starts_at' => now()->subDays(2)->toDateString(), 'ends_at' => now()->addDays(60)->toDateString(),
+            'sort_order' => 2, 'is_active' => true, 'created_by' => $hrHq->id,
+        ]);
+        $op = \App\Support\OperationalPolicy::current();
+        if ((float) $op->default_session_rate_utama === 0.0) {
+            $op->update([
+                'default_session_rate_utama' => 125000,
+                'default_session_rate_asisten' => 75000,
+                'default_session_rate_pengganti' => 150000,
+            ]);
+        }
     }
 }

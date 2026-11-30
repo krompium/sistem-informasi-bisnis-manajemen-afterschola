@@ -5,7 +5,7 @@ namespace App\Support;
 use App\Models\ClassSession;
 use App\Models\Enrollment;
 
-/** Idempotently syncs enrollment sessions_used from locked sessions & dispatches low-quota renewal alerts. */
+/** Idempotently syncs enrollment sessions_used from locked sessions & dispatches configurable low-quota alerts. */
 class EnrollmentQuotaTracker
 {
     public static function syncForClassGroup(int $classGroupId): void
@@ -27,20 +27,20 @@ class EnrollmentQuotaTracker
 
         $notifier = app(ParentNotifier::class);
         $whatsapp = app(QontakWhatsAppService::class);
+        $alertThreshold = OperationalPolicy::lowQuotaAlertThreshold();
+        $fallbackQuota = OperationalPolicy::defaultSessionsQuota();
 
         foreach ($enrollments as $enrollment) {
             $start = $enrollment->start_date->toDateString();
             $used = count(array_filter($lockedDates, fn (string $d) => $d >= $start));
-            $quota = $enrollment->sessions_quota ?? $enrollment->classGroup?->program?->sessions_quota;
+            $quota = $enrollment->sessions_quota ?? $enrollment->classGroup?->program?->sessions_quota ?? $fallbackQuota;
 
-            $updates = [
-                'sessions_used' => $used,
-            ];
+            $updates = ['sessions_used' => $used];
             if ($enrollment->sessions_quota === null && $quota !== null) {
                 $updates['sessions_quota'] = $quota;
             }
 
-            $shouldAlert = $quota !== null && $quota > 0 && ($quota - $used) <= 1 && $enrollment->quota_alerted_at === null;
+            $shouldAlert = $quota !== null && $quota > 0 && ($quota - $used) <= $alertThreshold && $enrollment->quota_alerted_at === null;
             if ($shouldAlert) {
                 $updates['quota_alerted_at'] = now();
             }

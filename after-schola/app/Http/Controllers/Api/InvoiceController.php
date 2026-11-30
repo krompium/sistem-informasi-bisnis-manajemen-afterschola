@@ -10,6 +10,7 @@ use App\Support\ParentNotifier;
 use App\Support\QontakWhatsAppService;
 use Illuminate\Validation\Rule;
 use App\Support\AuditLogger;
+use App\Support\OperationalPolicy;
 use App\Support\ReceiptPdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +112,12 @@ class InvoiceController extends Controller
             $maxRefundable = round((float) $locked->amount - (float) $locked->refunded_amount, 2);
             if ((float) $data['amount'] > $maxRefundable + 0.01) {
                 throw ValidationException::withMessages(['amount' => ['Nominal refund melebihi sisa nominal lunas (Rp '.number_format($maxRefundable, 0, ',', '.').').']]);
+            }
+            if (! \App\Support\OperationalPolicy::allowPartialRefund() && (float) $data['amount'] < $maxRefundable - 0.01) {
+                throw ValidationException::withMessages(['amount' => ['Kebijakan lembaga hanya mengizinkan pengembalian dana penuh (Rp '.number_format($maxRefundable, 0, ',', '.').').']]);
+            }
+            if (! OperationalPolicy::current()->allow_partial_refund && abs((float) $data['amount'] - $maxRefundable) > 0.01) {
+                throw ValidationException::withMessages(['amount' => ['Kebijakan lembaga mewajibkan pengembalian dana penuh sebesar Rp '.number_format($maxRefundable, 0, ',', '.').'.']]);
             }
 
             $refund = InvoiceRefund::create([

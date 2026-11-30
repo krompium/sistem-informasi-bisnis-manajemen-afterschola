@@ -13,7 +13,7 @@ const canPrograms = computed(() => auth.can('manage programs'))
 const tab = ref(canLeads.value ? 'partnerships' : 'articles')
 const inquiries = ref([])
 const articles = ref([])
-const articleForm = reactive({ title: '', category: 'coding', excerpt: '', content: '', status: 'published', read_minutes: 4 })
+const articleForm = reactive({ title: '', category: 'coding', excerpt: '', content: '', status: 'published', read_minutes: 4, cover_image: null })
 const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 text-sm'
 
 async function load() {
@@ -36,9 +36,17 @@ async function saveInquiry(i) {
 
 async function publishArticle() {
   try {
-    await api.post('/articles', { ...articleForm })
-    Object.assign(articleForm, { title: '', excerpt: '', content: '' })
-    toast.success('Artikel berhasil disimpan!')
+    const fd = new FormData()
+    fd.append('title', articleForm.title)
+    fd.append('category', articleForm.category)
+    fd.append('excerpt', articleForm.excerpt)
+    fd.append('content', articleForm.content)
+    fd.append('status', articleForm.status)
+    fd.append('read_minutes', String(articleForm.read_minutes || 4))
+    if (articleForm.cover_image) fd.append('cover_image', articleForm.cover_image)
+    await api.post('/articles', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    Object.assign(articleForm, { title: '', excerpt: '', content: '', cover_image: null })
+    toast.success('Artikel & cover berhasil disimpan!')
     await load()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Gagal menyimpan artikel.'))
@@ -77,6 +85,7 @@ onMounted(load)
           <select v-model="articleForm.category" :class="inputCls"><option value="coding">Coding</option><option value="robotik">Robotik</option><option value="parenting">Parenting</option><option value="prestasi">Prestasi</option><option value="pengumuman">Pengumuman</option></select>
         </div>
         <input v-model="articleForm.excerpt" required placeholder="Ringkasan singkat (excerpt)" :class="inputCls" />
+                <label class="text-xs font-semibold text-on-surface-variant">Upload Cover Artikel (JPG/PNG/WebP, opsional)<input type="file" accept="image/png,image/jpeg,image/webp" :class="inputCls" @change="articleForm.cover_image = $event.target.files?.[0] || null" /></label>
         <textarea v-model="articleForm.content" rows="4" required placeholder="Isi artikel edukasi..." :class="inputCls"></textarea>
         <button type="submit" class="min-h-[42px] self-start rounded-xl bg-primary-container px-5 text-sm font-bold text-on-primary">Terbitkan Artikel</button>
       </form>

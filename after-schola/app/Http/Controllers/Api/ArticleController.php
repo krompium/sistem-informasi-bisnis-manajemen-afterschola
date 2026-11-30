@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Article;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -52,9 +53,15 @@ class ArticleController extends Controller
             'excerpt' => ['required', 'string', 'max:400'],
             'content' => ['required', 'string', 'max:20000'],
             'cover_image_url' => ['nullable', 'url', 'max:500'],
+            'cover_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'read_minutes' => ['sometimes', 'integer', 'min:1', 'max:60'],
             'status' => ['required', Rule::in(Article::STATUSES)],
         ]);
+
+        if ($cover = $request->file('cover_image')) {
+            $data['cover_image_path'] = $cover->storeAs('article-covers', 'art-'.Str::uuid().'.'.$cover->extension(), 'public');
+        }
+        unset($data['cover_image']);
 
         $slug = Str::slug($data['title']).'-'.Str::lower(Str::random(5));
         $article = Article::create([
@@ -104,7 +111,7 @@ class ArticleController extends Controller
             'category' => $a->category,
             'excerpt' => $a->excerpt,
             'content' => $withBody ? $a->content : null,
-            'cover_image_url' => $a->cover_image_url,
+            'cover_image_url' => $a->cover_image_path ? Storage::disk('public')->url($a->cover_image_path) : $a->cover_image_url,
             'read_minutes' => $a->read_minutes,
             'status' => $a->status,
             'author' => $a->author?->name ?? 'Tim Akademik After Schola',

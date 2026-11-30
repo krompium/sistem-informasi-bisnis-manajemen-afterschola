@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Branch extends Model
 {
-    protected $fillable = ['name', 'code', 'address', 'latitude', 'longitude', 'geofence_radius_meters', 'is_active'];
+    protected $fillable = ['name', 'code', 'address', 'photo_path', 'maps_url', 'operating_hours', 'whatsapp_number', 'latitude', 'longitude', 'geofence_radius_meters', 'is_active'];
 
     protected function casts(): array
     {

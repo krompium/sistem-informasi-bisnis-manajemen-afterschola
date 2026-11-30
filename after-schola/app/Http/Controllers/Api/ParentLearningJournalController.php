@@ -7,13 +7,12 @@ use App\Models\Lead;
 use App\Models\ProgressNote;
 use App\Models\Registration;
 use App\Models\StudentAttendance;
+use App\Support\OperationalPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
-/**
- * Parent Portal (ORT-14 + Patch 15 + Patch 19): attendance history, streak freeze on izin/sakit, and project journal.
- */
+/** Parent Portal (ORT-14 + Patch 15/19/22): attendance history, configurable streak freeze, and project journal. */
 class ParentLearningJournalController extends Controller
 {
     public function __invoke(Request $request, int $child): JsonResponse
@@ -58,7 +57,7 @@ class ParentLearningJournalController extends Controller
         $alpha = max(0, $absent - $excused);
         $rate = $total > 0 ? (int) round(($present / $total) * 100) : null;
 
-        // Streak Freeze: hadir increments streak; izin/sakit preserves streak; only alpha resets streak to 0.
+        $freezeExcused = OperationalPolicy::streakFreezeOnExcused();
         $bestStreak = 0;
         $running = 0;
         foreach ($chronological as $row) {
@@ -66,7 +65,7 @@ class ParentLearningJournalController extends Controller
             if ($st === 'hadir') {
                 $running++;
                 $bestStreak = max($bestStreak, $running);
-            } elseif (! in_array($st, ['izin', 'sakit'], true)) {
+            } elseif (! ($freezeExcused && in_array($st, ['izin', 'sakit'], true))) {
                 $running = 0;
             }
         }

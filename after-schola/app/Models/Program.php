@@ -10,12 +10,9 @@ class Program extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name',
-        'jenjang',
-        'tipe',
-        'description',
-        'price',
-        'sessions_quota',
+        'name', 'jenjang', 'cluster', 'age_range', 'tipe', 'description',
+        'cover_image_path', 'syllabus_pdf_path', 'promo_video_url',
+        'price', 'sessions_quota', 'duration_minutes', 'tools_used', 'capstone_project',
         'is_active',
     ];
 
@@ -24,6 +21,7 @@ class Program extends Model
         return [
             'price' => 'decimal:2',
             'sessions_quota' => 'integer',
+            'duration_minutes' => 'integer',
             'is_active' => 'boolean',
         ];
     }

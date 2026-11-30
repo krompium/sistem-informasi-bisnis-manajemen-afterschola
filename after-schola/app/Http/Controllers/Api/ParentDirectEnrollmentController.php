@@ -12,6 +12,7 @@ use App\Models\Program;
 use App\Models\Registration;
 use App\Models\Student;
 use App\Support\InvoiceIssuer;
+use App\Support\OperationalPolicy;
 use App\Support\ParentNotifier;
 use App\Support\QontakWhatsAppService;
 use Illuminate\Http\JsonResponse;
@@ -19,12 +20,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
-/** Direct parent enrollment without trial (auto-verified + instant invoice) & parent quota/credits/PIN summary. */
+/** Direct parent enrollment without trial (guarded by OperationalPolicy) & parent quota/credits/PIN summary. */
 class ParentDirectEnrollmentController extends Controller
 {
     public function store(Request $request, InvoiceIssuer $issuer, ParentNotifier $notifier, QontakWhatsAppService $whatsapp): JsonResponse
     {
+        if (! OperationalPolicy::allowDirectEnrollment()) {
+            throw ValidationException::withMessages([
+                'program_id' => ['Pendaftaran langsung tanpa trial sedang dinonaktifkan oleh manajemen. Silakan daftar melalui sesi trial gratis.'],
+            ]);
+        }
+
         $data = $request->validate([
             'student_name' => ['required', 'string', 'max:150'],
             'education_level' => ['required', 'in:sd,smp,sma'],
@@ -68,7 +76,6 @@ class ParentDirectEnrollmentController extends Controller
                 'consented_at' => now(),
             ]);
 
-            // Populate only columns existing on registrations table for full schema safety.
             $columns = array_flip(Schema::getColumnListing('registrations'));
             $regPayload = array_intersect_key([
                 'lead_id' => $lead->id,
@@ -108,7 +115,6 @@ class ParentDirectEnrollmentController extends Controller
         ], 201);
     }
 
-    /** Summary of active children session quotas, make-up credits, and Student Portal codes/PIN status. */
     public function learningExtras(Request $request): JsonResponse
     {
         $parent = $request->user();
@@ -117,13 +123,15 @@ class ParentDirectEnrollmentController extends Controller
             $s->ensureStudentCode();
         }
 
+        $alertThreshold = OperationalPolicy::lowQuotaAlertThreshold();
         $enrollments = Enrollment::whereIn('student_id', $students->pluck('id'))
             ->where('status', 'aktif')
             ->with(['student:id,name,student_code,pin_enabled', 'classGroup.program:id,name,sessions_quota', 'classGroup.branch:id,name'])
             ->get()
-            ->map(function (Enrollment $e) {
+            ->map(function (Enrollment $e) use ($alertThreshold) {
                 $quota = $e->sessions_quota ?? $e->classGroup?->program?->sessions_quota;
                 $used = (int) $e->sessions_used;
+
                 return [
                     'enrollment_id' => $e->id,
                     'student_id' => $e->student_id,
@@ -134,7 +142,7 @@ class ParentDirectEnrollmentController extends Controller
                     'sessions_quota' => $quota,
                     'sessions_used' => $used,
                     'sessions_remaining' => $quota !== null ? max(0, $quota - $used) : null,
-                    'needs_renewal' => $quota !== null && ($quota - $used) <= 1,
+                    'needs_renewal' => $quota !== null && ($quota - $used) <= $alertThreshold,
                 ];
             })->values();
 

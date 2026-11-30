@@ -6,10 +6,7 @@ use App\Models\Invoice;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Kuitansi PDF untuk invoice Lunas (KEU-03, ORT-09). Dipakai Keuangan dan portal orang tua; otorisasi di controller.
- * TODO(nanti): terbilang dan nomor kuitansi tersendiri bila Keuangan memintanya (OQ-14).
- */
+/** Official Receipt PDF for paid invoices backed by BrandStudio (Global/Finance logo, signature & stamp). */
 class ReceiptPdf
 {
     public function download(Invoice $invoice)
@@ -25,7 +22,8 @@ class ReceiptPdf
             'registration' => $invoice->registration,
             'branch' => $invoice->registration->branch,
             'payment' => $invoice->payments()->where('status', 'confirmed')->latest('id')->first(),
-        ])->setPaper('a5', 'landscape')
+            'refundPolicy' => OperationalPolicy::current()->refund_policy_summary,
+        ] + BrandStudio::pdfContext('receipt'))->setPaper('a5', 'landscape')
             ->download('kuitansi-'.str_replace('/', '-', $invoice->number).'.pdf');
     }
 }

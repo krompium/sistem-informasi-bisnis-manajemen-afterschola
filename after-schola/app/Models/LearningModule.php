@@ -10,7 +10,8 @@ class LearningModule extends Model
 {
     protected $fillable = [
         'program_level_id', 'sort_order', 'title', 'summary', 'tools_used',
-        'material_url', 'assignment_prompt', 'estimated_minutes', 'is_published',
+        'material_url', 'slide_pdf_path', 'starter_file_path', 'video_url',
+        'assignment_prompt', 'estimated_minutes', 'is_published',
     ];
 
     protected function casts(): array

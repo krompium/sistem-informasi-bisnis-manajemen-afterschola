@@ -9,7 +9,6 @@ use Illuminate\Validation\Rule;
 
 class SaveBranchRequest extends FormRequest
 {
-    // Otorisasi sebelum validasi: cabang di luar scope harus 404, bukan 422.
     public function authorize(): bool
     {
         $branch = $this->route('branch');
@@ -24,6 +23,10 @@ class SaveBranchRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'code' => ['required', 'string', 'regex:/^[A-Z0-9]{2,10}$/', Rule::unique('branches', 'code')->ignore($this->route('branch'))],
             'address' => ['nullable', 'string', 'max:1000'],
+            'maps_url' => ['nullable', 'url', 'max:500'],
+            'operating_hours' => ['nullable', 'string', 'max:160'],
+            'whatsapp_number' => ['nullable', 'string', 'max:30'],
+            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }
