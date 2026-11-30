@@ -27,6 +27,11 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- Integrasi pihak ketiga selalu mock saat test, walau .env lokal sudah berisi key live -->
+        <env name="MIDTRANS_MODE" value="mock"/>
+        <env name="GOOGLE_AUTH_MODE" value="mock"/>
+        <env name="TURNSTILE_MODE" value="mock"/>
+        <env name="QONTAK_DRIVER" value="log"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
