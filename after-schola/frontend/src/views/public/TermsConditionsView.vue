@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public Terms & Conditions page (required for Midtrans & Google OAuth live production approval).
 </script>
 
@@ -6,7 +7,7 @@
   <div class="min-h-screen bg-slate-50 text-slate-800">
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-        <RouterLink to="/" class="font-extrabold text-[#0B2A5B]">AFTER SCHOLA</RouterLink>
+        <RouterLink to="/" class="flex items-center gap-2 font-extrabold text-[#0B2A5B]"><BrandLogo size="h-8" />AFTER SCHOLA</RouterLink>
         <RouterLink to="/kebijakan-privasi" class="text-sm font-semibold text-blue-700 hover:underline">Kebijakan Privasi</RouterLink>
       </div>
     </header>

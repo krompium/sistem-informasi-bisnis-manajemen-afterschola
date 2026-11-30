@@ -118,9 +118,9 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('/auth/google', [GoogleAuthController::class, 'googleLogin']);
     Route::post('/student/login', [StudentPortalController::class, 'login']);
 });
-Route::post('/public/trial-registrations', [LeadController::class, 'store'])->middleware('throttle:5,1');
-Route::post('/public/trial-waitlists', [TrialWaitlistController::class, 'publicStore'])->middleware('throttle:5,1');
-Route::post('/public/school-partnerships', [SchoolPartnershipController::class, 'publicStore'])->middleware('throttle:5,1');
+Route::post('/public/trial-registrations', [LeadController::class, 'store'])->middleware('throttle:public-forms');
+Route::post('/public/trial-waitlists', [TrialWaitlistController::class, 'publicStore'])->middleware('throttle:public-forms');
+Route::post('/public/school-partnerships', [SchoolPartnershipController::class, 'publicStore'])->middleware('throttle:public-forms');
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/public/programs', [ProgramController::class, 'publicIndex']);
     Route::get('/public/trial-slots', [TrialSlotController::class, 'publicIndex']);
@@ -136,7 +136,7 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/public/careers', [PublicCareerController::class, 'index']);
     Route::get('/public/careers/{slug}', [PublicCareerController::class, 'show']);
 });
-Route::post('/public/careers/{slug}/apply', [PublicCareerController::class, 'apply'])->middleware('throttle:5,1');
+Route::post('/public/careers/{slug}/apply', [PublicCareerController::class, 'apply'])->middleware('throttle:public-forms');
 Route::post('/webhooks/midtrans', MidtransWebhookController::class)->middleware('throttle:60,1');
 Route::post('/webhooks/github', GitHubWebhookController::class)->middleware('throttle:60,1');
 

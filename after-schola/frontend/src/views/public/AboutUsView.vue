@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public About Us page (/tentang-kami).
 </script>
 
@@ -6,7 +7,7 @@
   <div class="min-h-screen bg-slate-50 text-slate-800">
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <RouterLink to="/" class="font-extrabold text-[#0B2A5B]">AFTER SCHOLA</RouterLink>
+        <RouterLink to="/" class="flex items-center gap-2 font-extrabold text-[#0B2A5B]"><BrandLogo size="h-8" />AFTER SCHOLA</RouterLink>
         <div class="flex items-center gap-3">
           <RouterLink to="/program" class="text-sm font-semibold text-slate-600 hover:text-blue-700">Program</RouterLink>
           <RouterLink to="/daftar-trial" class="rounded-full bg-[#1D4ED8] px-4 py-2 text-xs font-bold text-white">Coba Gratis</RouterLink>

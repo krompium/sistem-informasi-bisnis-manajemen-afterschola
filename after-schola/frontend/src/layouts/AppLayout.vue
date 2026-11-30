@@ -1,10 +1,12 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Shell aplikasi (desktop-first) mengikuti design system Stitch "Remix":
 // sidebar navy #0B2A5B + topbar sticky. Menu menyesuaikan peran user.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useBrandStore } from '@/stores/brand'
+import defaultLogoMark from '@/assets/brand/logo-mark.png'
 import api from '@/lib/api'
 import { formatDate, isOnsite, modeLabel, unwrap } from '@/lib/format'
 import { usePolling } from '@/lib/usePolling'
@@ -345,10 +347,7 @@ async function handleLogout() {
       <div class="flex flex-col">
         <!-- Brand (Global Logo synchronized across all roles) -->
         <div class="flex items-center gap-space-sm px-space-md pb-space-lg">
-          <img v-if="brand.logoUrl" :src="brand.logoUrl" :alt="brand.brandName" class="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-xs" />
-          <div v-else class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F8B21B] text-[#0B2A5B]">
-            <span class="material-symbols-outlined fill text-[20px]">auto_stories</span>
-          </div>
+          <img :src="brand.logoUrl || defaultLogoMark" :alt="brand.brandName" class="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-xs" />
           <div class="flex flex-col">
             <span class="font-headline-sm text-headline-sm font-bold tracking-tight text-on-primary">{{ brand.brandName }}</span>
             <span class="font-label-sm text-label-sm uppercase tracking-wider text-[#ABC3FE]">Operasional</span>

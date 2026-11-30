@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Minta tautan reset password lewat email (ORT-01, SYS-01).
 import { ref } from 'vue'
 import api from '@/lib/api'
@@ -31,9 +32,7 @@ async function submit() {
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <RouterLink :to="{ name: 'landing' }" class="flex items-center gap-2.5">
-          <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0B2A5B] text-white">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">school</span>
-          </div>
+          <BrandLogo />
           <span class="text-base font-extrabold tracking-tight text-[#0B2A5B]">AFTER SCHOLA</span>
         </RouterLink>
         <RouterLink

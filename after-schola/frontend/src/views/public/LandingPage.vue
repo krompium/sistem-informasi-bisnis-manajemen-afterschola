@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/lib/api'
+import defaultLogoMark from '@/assets/brand/logo-mark.png'
 import { whatsappLink } from '@/lib/contact'
 import { formatRupiah } from '@/lib/format'
 
@@ -120,10 +121,7 @@ onMounted(async () => {
     <header class="sticky top-0 z-40 border-b border-stone-200/80 bg-[#FAF8F4]/95 backdrop-blur">
       <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <RouterLink to="/" class="flex items-center gap-2.5">
-          <img v-if="brand.global_logo_url" :src="brand.global_logo_url" :alt="brand.brand_name" class="h-9 w-9 rounded-xl bg-white object-contain p-0.5 shadow-xs" />
-          <span v-else class="flex h-9 w-9 items-center justify-center rounded-xl text-[#0B2A5B] shadow-sm" :style="{ backgroundColor: brand.accent_color }">
-            <span class="material-symbols-outlined text-[22px]">auto_stories</span>
-          </span>
+          <img :src="brand.global_logo_url || defaultLogoMark" :alt="brand.brand_name" class="h-9 w-9 rounded-xl bg-white object-contain p-0.5 shadow-xs" />
           <div class="leading-tight">
             <span class="block text-base font-extrabold tracking-tight" :style="{ color: brand.primary_color }">{{ brand.brand_name }}</span>
             <span class="block text-[10px] font-semibold uppercase tracking-widest text-stone-500">{{ brand.tagline }}</span>
@@ -373,7 +371,7 @@ onMounted(async () => {
       <div class="mx-auto grid max-w-7xl gap-8 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <div class="flex items-center gap-2.5">
-            <img v-if="brand.global_logo_url" :src="brand.global_logo_url" :alt="brand.brand_name" class="h-8 w-8 rounded-lg bg-white object-contain p-0.5" />
+            <img :src="brand.global_logo_url || defaultLogoMark" :alt="brand.brand_name" class="h-8 w-8 rounded-lg bg-white object-contain p-0.5" />
             <p class="text-lg font-extrabold text-white">{{ brand.brand_name }}</p>
           </div>
           <p class="mt-2 text-xs leading-relaxed text-blue-200">{{ brand.office_address }}</p>

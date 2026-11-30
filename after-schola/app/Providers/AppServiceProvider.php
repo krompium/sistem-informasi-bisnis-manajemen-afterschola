@@ -41,6 +41,11 @@ class AppServiceProvider extends ServiceProvider
         // tidak mengunci rekan sekantor di Wi-Fi yang sama (satu IP).
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(5)->by($request->path().'|'.Str::lower((string) $request->input('email')).'|'.$request->ip()));
 
+        // Form publik (trial, waitlist, kemitraan, lamaran karir): 5 kiriman per menit per form per IP. Wajib limiter bernama:
+        // `throttle:5,1` tanpa nama memakai kunci domain+IP yang sama dengan `throttle:60,1` pada GET data publik, sehingga
+        // pengunjung yang sekadar membuka beberapa halaman langsung kena 429 saat mengirim form.
+        RateLimiter::for('public-forms', fn (Request $request) => Limit::perMinute(5)->by('public-form|'.$request->path().'|'.$request->ip()));
+
         // Configure trusted reverse proxies from cached config so rate-limit IP & HTTPS detection stay accurate.
         $trustedProxies = trim((string) config('app.trusted_proxies', ''));
         if ($trustedProxies !== '') {

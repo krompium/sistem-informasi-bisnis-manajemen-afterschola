@@ -29,6 +29,8 @@ return [
         'merchant_id' => env('MIDTRANS_MERCHANT_ID', ''),
         'client_key' => env('MIDTRANS_CLIENT_KEY', ''),
         'server_key' => env('MIDTRANS_SERVER_KEY', ''),
+        // Verifikasi signature_key notifikasi (Settings > Access Keys > Signature Secret Key). Kosong = pakai Server Key.
+        'signature_secret_key' => env('MIDTRANS_SIGNATURE_SECRET_KEY', ''),
         'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
         'mock_secret' => env('MIDTRANS_MOCK_SECRET', 'midtrans-local-mock-secret'),
     ],
