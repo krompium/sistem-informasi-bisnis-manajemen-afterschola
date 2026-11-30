@@ -1,5 +1,5 @@
 <script setup>
-// Management Hub: Status Midtrans, Resend Email, Mekari Qontak WA + Uji Kirim & Log Komunikasi.
+// Management Hub: Status Midtrans, Email (Gmail SMTP / Resend), Mekari Qontak WA + Uji Kirim & Log Komunikasi.
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -50,7 +50,7 @@ async function sendTestMail() {
   sending.value = true
   try {
     await api.post('/integrations/test-email', { ...mailForm })
-    toast.success('Uji kirim Email dicatat di log komunikasi.')
+    toast.success('Uji kirim Email diproses dan dicatat di log komunikasi.')
     await load()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Gagal menguji Email.'))
@@ -67,7 +67,7 @@ onMounted(load)
     <div class="flex flex-col gap-space-2xs pt-space-xl">
       <span class="font-label-sm font-semibold uppercase tracking-widest text-secondary">Integrasi Pihak Ketiga</span>
       <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Gateway Pembayaran &amp; Notifikasi</h1>
-      <p class="font-body-md text-on-surface-variant">Pantau kesiapan Midtrans (QRIS/VA), Resend Email, dan Mekari Qontak WhatsApp tanpa mengekspos API key.</p>
+      <p class="font-body-md text-on-surface-variant">Pantau kesiapan Midtrans (QRIS/VA), Email (Gmail SMTP / Resend), dan Mekari Qontak WhatsApp tanpa mengekspos API key.</p>
     </div>
 
     <p v-if="error" class="rounded-2xl bg-error-container px-space-md py-space-sm text-on-error-container">{{ error }}</p>
@@ -76,16 +76,17 @@ onMounted(load)
       <div class="rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
         <div class="flex items-center justify-between"><b>Midtrans Payment</b><span class="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold uppercase text-blue-800">{{ status.midtrans.mode }}</span></div>
         <p class="mt-2 text-xs text-on-surface-variant">API Key: <b>{{ status.midtrans.is_configured ? 'Terisi' : 'Belum (Mode Mock)' }}</b></p>
+        <p v-if="status.midtrans.signature_key_configured !== undefined" class="mt-1 text-xs text-on-surface-variant">Signature Key: <b>{{ status.midtrans.signature_key_configured ? 'Terisi' : 'Fallback Server Key' }}</b></p>
         <p class="mt-1 truncate text-[11px] text-slate-500">Webhook: {{ status.midtrans.webhook_url }}</p>
       </div>
       <div class="rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
-        <div class="flex items-center justify-between"><b>Resend Email</b><span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase text-emerald-800">{{ status.resend.mail_driver }}</span></div>
-        <p class="mt-2 text-xs text-on-surface-variant">RESEND_API_KEY: <b>{{ status.resend.is_configured ? 'Terisi' : 'Belum (Mode Log)' }}</b></p>
+        <div class="flex items-center justify-between"><b>SMTP / Resend Email</b><span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold uppercase text-emerald-800">{{ status.resend.mail_driver }}</span></div>
+        <p class="mt-2 text-xs text-on-surface-variant">Status Kredensial: <b>{{ status.resend.is_configured ? 'Terisi (Aktif)' : 'Belum (Mode Log)' }}</b></p>
         <p class="mt-1 text-[11px] text-slate-500">Pengirim: {{ status.resend.from_address }}</p>
       </div>
       <div class="rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
         <div class="flex items-center justify-between"><b>Mekari Qontak WA</b><span class="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold uppercase text-purple-800">{{ status.qontak.driver }}</span></div>
-        <p class="mt-2 text-xs text-on-surface-variant">Token &amp; Channel: <b>{{ status.qontak.is_configured ? 'Terisi' : 'Belum (Mode Dry-Run)' }}</b></p>
+        <p class="mt-2 text-xs text-on-surface-variant">Status: <b>{{ status.qontak.is_configured ? 'Terisi (Live)' : 'Mode Log (Ditunda — Aman)' }}</b></p>
       </div>
     </section>
 
@@ -100,7 +101,7 @@ onMounted(load)
         <button type="submit" :disabled="sending" class="min-h-[40px] self-start rounded-xl bg-primary-container px-4 text-xs font-bold text-on-primary">Kirim Uji WA</button>
       </form>
       <form class="flex flex-col gap-2 rounded-2xl bg-surface-container-lowest p-space-md shadow-sm" @submit.prevent="sendTestMail">
-        <h2 class="font-headline-sm font-bold">Uji Kirim Email (Resend / Log)</h2>
+        <h2 class="font-headline-sm font-bold">Uji Kirim Email (Gmail SMTP / Resend / Log)</h2>
         <div class="grid grid-cols-2 gap-2">
           <input v-model="mailForm.email" type="email" required placeholder="tujuan@example.test" :class="inputCls" />
           <input v-model="mailForm.subject" required placeholder="Subjek" :class="inputCls" />

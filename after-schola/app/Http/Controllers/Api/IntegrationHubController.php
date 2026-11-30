@@ -12,7 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 
-/** Management Hub for external integrations status (Midtrans, Resend, Qontak), test dispatch, and audit logs. */
+/** Management Hub for external integrations status (Midtrans, Gmail SMTP / Resend, Qontak), test dispatch, and audit logs. */
 class IntegrationHubController extends Controller
 {
     public function status(): JsonResponse
@@ -21,6 +21,12 @@ class IntegrationHubController extends Controller
         $mailDriver = (string) config('mail.default', 'log');
         $qontakDriver = (string) config('services.qontak.driver', 'log');
 
+        $resendKeySet = trim((string) config('services.resend.key', '')) !== '';
+        $smtpReady = $mailDriver === 'smtp'
+            && trim((string) config('mail.mailers.smtp.host', '')) !== ''
+            && trim((string) config('mail.mailers.smtp.username', '')) !== ''
+            && trim((string) config('mail.mailers.smtp.password', '')) !== '';
+
         return response()->json([
             'data' => [
                 'midtrans' => [
@@ -28,11 +34,14 @@ class IntegrationHubController extends Controller
                     'is_production' => (bool) config('services.midtrans.is_production', false),
                     'is_configured' => trim((string) config('services.midtrans.server_key', '')) !== ''
                         && trim((string) config('services.midtrans.client_key', '')) !== '',
+                    'signature_key_configured' => trim((string) config('services.midtrans.signature_secret_key', '')) !== '',
                     'webhook_url' => rtrim((string) config('app.url'), '/').'/api/webhooks/midtrans',
                 ],
                 'resend' => [
                     'mail_driver' => $mailDriver,
-                    'is_configured' => trim((string) config('services.resend.key', '')) !== '',
+                    'is_configured' => $mailDriver === 'smtp' ? $smtpReady : $resendKeySet,
+                    'smtp_configured' => $smtpReady,
+                    'resend_configured' => $resendKeySet,
                     'from_address' => config('mail.from.address'),
                 ],
                 'qontak' => [
