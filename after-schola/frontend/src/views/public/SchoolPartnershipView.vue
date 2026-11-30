@@ -10,6 +10,7 @@ const branches = ref([])
 const submitting = ref(false)
 const submitted = ref(false)
 const error = ref('')
+const turnstile = ref(null)
 const form = reactive({
   branch_id: '', school_name: '', city: '', education_level: 'sd', contact_name: '', contact_role: 'Kepala Sekolah / Wakasek',
   contact_email: '', contact_phone: '', partnership_type: 'ekstrakurikuler', estimated_students: '', notes: '', cf_turnstile_response: '',
@@ -36,6 +37,7 @@ async function submit() {
     toast.success('Permintaan kemitraan sekolah terkirim!')
   } catch (err) {
     error.value = apiErrorMessage(err, 'Gagal mengirim pengajuan kemitraan.')
+    turnstile.value?.reset()
   } finally {
     submitting.value = false
   }
@@ -86,7 +88,7 @@ async function submit() {
           </div>
           <select v-if="branches.length" v-model="form.branch_id" :class="inputCls"><option value="">Cabang Terdekat (opsional)</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
           <textarea v-model="form.notes" rows="2" placeholder="Kebutuhan khusus atau jadwal yang diinginkan..." :class="inputCls"></textarea>
-          <TurnstileWidget v-model="form.cf_turnstile_response" />
+          <TurnstileWidget ref="turnstile" v-model="form.cf_turnstile_response" />
           <button type="submit" :disabled="submitting" class="min-h-[48px] rounded-full bg-[#1D4ED8] px-6 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">{{ submitting ? 'Mengirim…' : 'Kirim Permintaan Kemitraan' }}</button>
         </form>
       </div>

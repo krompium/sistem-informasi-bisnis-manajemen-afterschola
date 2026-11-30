@@ -6,6 +6,7 @@ import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { formatDateShort, formatRupiah, unwrap } from '@/lib/format'
+import TurnstileWidget from '@/components/TurnstileWidget.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +23,8 @@ const formError = ref('')
 const form = reactive({
   applicant_name: '', email: '', phone: '', education: '', experience_years: 0, portfolio_url: '', cover_letter: '', resume: null,
 })
+const turnstileToken = ref('')
+const turnstile = ref(null)
 
 const inputCls = 'min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-blue-600 focus:outline-none'
 const TYPE_LABEL = { pkwt: 'Kontrak (PKWT)', pkwtt: 'Tetap (PKWTT)', mitra_trainer: 'Mitra Trainer' }
@@ -79,6 +82,7 @@ async function submitApplication() {
     if (form.portfolio_url.trim()) fd.append('portfolio_url', form.portfolio_url.trim())
     if (form.cover_letter.trim()) fd.append('cover_letter', form.cover_letter.trim())
     fd.append('resume', form.resume)
+    if (turnstileToken.value) fd.append('cf_turnstile_response', turnstileToken.value)
     await api.post('/public/careers/' + selectedJob.value.slug + '/apply', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     submitted.value = true
     Object.assign(form, { applicant_name: '', email: '', phone: '', education: '', experience_years: 0, portfolio_url: '', cover_letter: '', resume: null })
@@ -87,6 +91,7 @@ async function submitApplication() {
     formError.value = apiErrorMessage(err, 'Gagal mengirim lamaran.')
   } finally {
     submitting.value = false
+    turnstile.value?.reset() // token sekali pakai: siapkan token baru untuk lamaran berikutnya
   }
 }
 
@@ -186,6 +191,7 @@ onMounted(load)
                   <span>Unggah CV / Resume (PDF, DOC, DOCX maks. 5 MB)</span>
                   <input type="file" accept=".pdf,.doc,.docx" required :class="inputCls" @change="form.resume = $event.target.files?.[0] || null" />
                 </label>
+                <TurnstileWidget ref="turnstile" v-model="turnstileToken" />
                 <button type="submit" :disabled="submitting" class="min-h-[48px] rounded-full bg-[#1D4ED8] px-6 text-sm font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-60">
                   {{ submitting ? 'Mengirim Lamaran…' : 'Kirim Lamaran Sekarang' }}
                 </button>

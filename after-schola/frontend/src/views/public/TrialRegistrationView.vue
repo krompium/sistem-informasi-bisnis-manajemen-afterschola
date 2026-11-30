@@ -18,6 +18,7 @@ const loadingSlots = ref(false)
 const saving = ref(false)
 const result = ref(null) // data lead dari respons 201; menandai pendaftaran terkirim
 const turnstileToken = ref('')
+const turnstile = ref(null)
 const hasLoggedInToken = computed(() => typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_TOKEN_KEY))
 const formError = ref('')
 const fieldErrors = ref({})
@@ -102,6 +103,7 @@ async function submit() {
     })
     result.value = data.data ?? data
   } catch (err) {
+    turnstile.value?.reset()
     const res = err?.response
     if (res?.status === 422) {
       fieldErrors.value = res.data?.errors ?? {}
@@ -264,7 +266,8 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
             Saya menyetujui <RouterLink to="/kebijakan-privasi" class="font-semibold text-blue-700 underline">Kebijakan Privasi (UU PDP)</RouterLink> dan <RouterLink to="/syarat-ketentuan" class="font-semibold text-blue-700 underline">Syarat &amp; Ketentuan</RouterLink> After Schola.
           </span>
         </label>
-        <TurnstileWidget v-model="turnstileToken" />
+        <TurnstileWidget ref="turnstile" v-model="turnstileToken" />
+        <span v-if="fieldErrors.cf_turnstile_response" class="-mt-2 font-body-sm text-xs text-error">{{ fieldErrors.cf_turnstile_response[0] }}</span>
         <span v-if="fieldErrors.consent" class="-mt-2 font-body-sm text-xs text-error">{{ fieldErrors.consent[0] }}</span>
 
         <button

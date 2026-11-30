@@ -11,6 +11,7 @@ import TurnstileWidget from '@/components/TurnstileWidget.vue'
 const auth = useAuthStore()
 const router = useRouter()
 const errorMessage = ref('')
+const turnstile = ref(null)
 const form = reactive({ name: '', email: '', phone: '', password: '', password_confirmation: '', cf_turnstile_response: '' })
 
 async function handleRegister() {
@@ -21,6 +22,7 @@ async function handleRegister() {
     router.push(auth.homeRoute)
   } catch (err) {
     errorMessage.value = apiErrorMessage(err, 'Pendaftaran akun gagal. Periksa kembali isian Anda.')
+    turnstile.value?.reset()
   }
 }
 
@@ -64,7 +66,7 @@ function onGoogleSuccess() {
           <input v-model="form.phone" type="tel" required placeholder="Nomor WhatsApp (08xxxxxxxx)" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
           <input v-model="form.password" type="password" required minlength="8" placeholder="Kata Sandi (min. 8 karakter)" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
           <input v-model="form.password_confirmation" type="password" required minlength="8" placeholder="Ulangi Kata Sandi" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
-          <TurnstileWidget v-model="form.cf_turnstile_response" />
+          <TurnstileWidget ref="turnstile" v-model="form.cf_turnstile_response" />
           <p class="text-[11px] text-slate-500">Dengan mendaftar, Anda menyetujui <RouterLink to="/kebijakan-privasi" class="font-semibold text-blue-700 underline">Kebijakan Privasi</RouterLink> &amp; <RouterLink to="/syarat-ketentuan" class="font-semibold text-blue-700 underline">Syarat Ketentuan</RouterLink>.</p>
           <p v-if="errorMessage" class="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ errorMessage }}</p>
           <button type="submit" :disabled="auth.loading" class="mt-1 min-h-[48px] rounded-full bg-[#1D4ED8] px-6 text-sm font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-60">
