@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public Trial Waitlist (/waitlist) when desired trial slots are full.
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -53,7 +54,7 @@ async function submit() {
   <div class="min-h-screen bg-slate-50">
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-        <RouterLink to="/" class="font-extrabold text-[#0B2A5B]">AFTER SCHOLA</RouterLink>
+        <RouterLink to="/" class="flex items-center gap-2 font-extrabold text-[#0B2A5B]"><BrandLogo size="h-8" />AFTER SCHOLA</RouterLink>
         <RouterLink to="/daftar-trial" class="text-sm font-bold text-blue-700 hover:underline">Cek Jadwal Trial Tersedia</RouterLink>
       </div>
     </header>

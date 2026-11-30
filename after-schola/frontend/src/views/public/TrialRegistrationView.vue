@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Form publik pendaftaran trial (Modul 2, PUB-03..05). Tanpa login.
 // POST /api/public/trial-registrations: memesan slot, membuat akun orang tua, dan mengirim email
 // konfirmasi berisi tautan atur password. Slot dan program dipilih dari /api/public/*.
@@ -130,9 +131,7 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
   <div class="flex min-h-screen w-full flex-col bg-white">
     <!-- Header brand -->
     <header class="flex items-center gap-2.5 px-6 py-5 sm:px-10">
-      <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-container">
-        <span class="material-symbols-outlined fill text-[20px] text-white">school</span>
-      </div>
+      <BrandLogo />
       <span class="text-[15px] font-bold tracking-tight text-[#0B2A5B]">AFTER SCHOLA</span>
     </header>
 

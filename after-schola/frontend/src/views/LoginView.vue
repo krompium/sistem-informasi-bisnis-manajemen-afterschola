@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Login split-screen mengikuti design system Stitch "Remix":
 // panel kiri navy #0B2A5B (branding), panel kanan form putih (royal blue CTA).
 import { ref } from 'vue'
@@ -85,10 +86,8 @@ async function handleSubmit() {
 
       <!-- Hero tengah -->
       <div class="relative z-10 my-auto py-8">
-        <div
-          class="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/30 bg-blue-600/30 shadow-inner"
-        >
-          <span class="material-symbols-outlined text-3xl text-amber-400">auto_stories</span>
+        <div class="mb-6 inline-flex rounded-2xl bg-white px-4 py-3 shadow-lg">
+          <BrandLogo variant="full" size="h-20" />
         </div>
         <h2 class="mb-4 font-headline-xl text-3xl font-extrabold leading-tight text-white lg:text-4xl">
           Membangun Generasi Cerdas Digital
@@ -125,9 +124,7 @@ async function handleSubmit() {
       <!-- Header brand -->
       <div class="flex w-full items-center justify-between">
         <div class="flex items-center gap-2.5">
-          <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-container">
-            <span class="material-symbols-outlined fill text-[20px] text-white">school</span>
-          </div>
+          <BrandLogo />
           <div class="flex flex-col leading-tight">
             <span class="text-[15px] font-bold tracking-tight text-[#0B2A5B]">AFTER SCHOLA</span>
             <span class="text-[9px] uppercase tracking-[0.2em] text-slate-400">Operational</span>

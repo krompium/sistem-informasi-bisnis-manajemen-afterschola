@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Shell aplikasi (desktop-first) mengikuti design system Stitch "Remix":
 // sidebar navy #0B2A5B + topbar sticky. Menu menyesuaikan peran user.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -333,9 +334,7 @@ async function handleLogout() {
       <div class="flex flex-col">
         <!-- Brand -->
         <div class="flex items-center gap-space-sm px-space-md pb-space-lg">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-container">
-            <span class="material-symbols-outlined fill text-[20px] text-white">auto_stories</span>
-          </div>
+          <BrandLogo tile size="h-10" />
           <div class="flex flex-col">
             <span class="font-headline-sm text-headline-sm font-bold tracking-tight text-on-primary"
               >After Schola</span

@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public career board (/karir & /karir/:slug) connected to ATS job postings.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -104,7 +105,7 @@ onMounted(load)
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
         <RouterLink to="/" class="flex items-center gap-2 font-extrabold tracking-tight text-[#0B2A5B]">
-          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0B2A5B] text-white"><span class="material-symbols-outlined text-[20px]">school</span></span>
+          <BrandLogo />
           <span>AFTER SCHOLA KARIR</span>
         </RouterLink>
         <div class="flex items-center gap-2">

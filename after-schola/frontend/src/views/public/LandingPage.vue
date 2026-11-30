@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Redesigned Commercial Public Portal (Patch 14): live API programs, interactive finder, branches, careers, QR verify & zero dead links.
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -74,9 +75,7 @@ onMounted(async () => {
     <header class="sticky top-0 z-40 border-b border-white/10 bg-[#0B2A5B]/95 text-white backdrop-blur">
       <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <RouterLink to="/" class="flex items-center gap-2.5">
-          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-400 text-[#0B2A5B] shadow-sm">
-            <span class="material-symbols-outlined text-[22px]">auto_stories</span>
-          </span>
+          <BrandLogo tile size="h-10" />
           <div class="leading-tight">
             <span class="block text-base font-extrabold tracking-tight">AFTER SCHOLA</span>
             <span class="block text-[10px] font-semibold uppercase tracking-widest text-blue-200">Future Skills Academy</span>
@@ -295,7 +294,10 @@ onMounted(async () => {
     <footer class="bg-[#071D42] px-4 py-12 text-blue-100">
       <div class="mx-auto grid max-w-7xl gap-8 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <p class="text-lg font-extrabold text-white">AFTER SCHOLA</p>
+          <div class="flex items-center gap-2.5">
+            <BrandLogo tile size="h-10" />
+            <p class="text-lg font-extrabold text-white">AFTER SCHOLA</p>
+          </div>
           <p class="mt-2 text-xs leading-relaxed text-blue-200">Lembaga pendidikan afterschool terintegrasi untuk pengembangan talenta teknologi, bahasa, dan kreativitas anak Indonesia.</p>
         </div>
         <div>

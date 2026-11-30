@@ -1,4 +1,5 @@
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue'
 // Public Parent Account Registration (/daftar) with Google Sign-In & Email/Password fallback.
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -37,7 +38,7 @@ function onGoogleSuccess() {
     <header class="border-b border-slate-200 bg-white">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <RouterLink to="/" class="flex items-center gap-2 font-extrabold text-[#0B2A5B]">
-          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0B2A5B] text-white"><span class="material-symbols-outlined text-[20px]">school</span></span>
+          <BrandLogo />
           <span>AFTER SCHOLA</span>
         </RouterLink>
         <RouterLink to="/login" class="rounded-full px-4 py-2 text-sm font-bold text-[#1D4ED8] hover:bg-blue-50">Sudah punya akun? Masuk</RouterLink>
