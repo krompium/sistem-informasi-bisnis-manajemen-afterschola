@@ -71,6 +71,10 @@ class CommercialShowcaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (Program::count() === 0 && class_exists(RegularDemoSeeder::class)) {
+            $this->call(RegularDemoSeeder::class);
+        }
+
         $tz = config('app.display_timezone', 'Asia/Jakarta');
         $today = now($tz);
         $year = (int) $today->format('Y');
@@ -1090,6 +1094,161 @@ class CommercialShowcaseSeeder extends Seeder
             TaskUpdate::firstOrCreate(
                 ['task_id' => $task->id, 'user_id' => $dev->id],
                 ['note' => 'Pembaruan progres demo: implementasi teruji lokal dan siap review tim.']
+            );
+        }
+
+        // ------------------------------------------------------------------
+        // 12. Current-Month Trainer Check-In (Live ESS Honor & Rekap Saya),
+        //     Pending Review Report ('ditinjau'), & Real Gmail Alias Demo Accounts
+        // ------------------------------------------------------------------
+        if ($activeEnrollment && $trainer1) {
+            // Completed earlier session TODAY with TrainerAttendance so ESS Honor & Rekap Saya are > 0 even on the 1st!
+            $doneToday = ClassSession::where('class_group_id', $activeEnrollment->class_group_id)
+                ->whereDate('date', $today->toDateString())
+                ->where('start_time', 'like', '08:00%')
+                ->first();
+            if (! $doneToday) {
+                $nextNoDone = (int) ClassSession::where('class_group_id', $activeEnrollment->class_group_id)->max('meeting_no') + 1;
+                $doneToday = ClassSession::create([
+                    'class_group_id' => $activeEnrollment->class_group_id,
+                    'trainer_id' => $trainer1->id,
+                    'date' => $today->toDateString(),
+                    'start_time' => '08:00',
+                    'end_time' => '09:30',
+                    'meeting_no' => max(1, $nextNoDone),
+                    'mode' => 'onsite',
+                    'branch_room_id' => $labBdg1->id,
+                    'is_locked' => true,
+                    'note' => 'Sesi pagi selesai (tercatat di Rekap Saya & Estimasi Honor ESS bulan ini).',
+                ]);
+            }
+            \App\Models\TrainerAttendance::firstOrCreate(
+                ['class_session_id' => $doneToday->id, 'trainer_id' => $trainer1->id],
+                [
+                    'status' => 'hadir',
+                    'check_in_at' => Carbon::parse($today->toDateString().' 07:55', $tz),
+                    'photo_path' => 'branch-assets/demo-branch-bdg.png',
+                    'latitude' => -6.9218400,
+                    'longitude' => 107.6947100,
+                    'note' => 'Check-in pagi tepat waktu di Lab Bandung.',
+                ]
+            );
+            if ($demoStudent) {
+                StudentAttendance::firstOrCreate(
+                    ['class_session_id' => $doneToday->id, 'student_id' => $demoStudent->id],
+                    ['is_present' => true, 'attendance_status' => 'hadir', 'note' => 'Aktif menyelesaikan proyek hari ini.']
+                );
+            }
+
+            // Guarantee 1 ProgressReport waiting in 'ditinjau' queue so /management/raport is immediately actionable!
+            $reviewEval = \App\Models\Evaluation::firstOrCreate(
+                ['enrollment_id' => $activeEnrollment->id, 'period' => $today->format('Y-m').'-UJI'],
+                [
+                    'summary' => 'Perkembangan logika dan kreativitas sangat baik, siap naik ke level berikutnya.',
+                    'evaluator_id' => $trainer1->id,
+                ]
+            );
+            if ($reviewEval->criteria()->count() === 0 && $program) {
+                $criteriaIds = $program->rubricCriteria()->pluck('id');
+                $attach = [];
+                foreach ($criteriaIds as $cid) {
+                    $attach[$cid] = ['score' => 9];
+                }
+                if ($attach !== []) {
+                    $reviewEval->criteria()->sync($attach);
+                }
+            }
+            ProgressReport::firstOrCreate(
+                ['evaluation_id' => $reviewEval->id],
+                ['status' => 'ditinjau']
+            );
+        }
+
+        // Real Gmail alias demo accounts (emails land directly in afterscholacreativor@gmail.com Inbox!)
+        $demoGmail = trim((string) env('DEMO_GMAIL', 'afterscholacreativor@gmail.com'));
+        if (str_contains($demoGmail, '@')) {
+            [$gmailUser, $gmailHost] = explode('@', $demoGmail, 2);
+            $liveParentEmail = $gmailUser.'+ortu@'.$gmailHost;
+            $liveCandEmail = $gmailUser.'+kandidat@'.$gmailHost;
+
+            $liveParent = User::firstOrCreate(['email' => $liveParentEmail], [
+                'name' => 'Ibu Ratna (Live Gmail Ortu)',
+                'phone' => '081234560099',
+                'password' => Hash::make('password'),
+                'is_active' => true,
+            ]);
+            $liveParent->syncRoles(['parent']);
+
+            if ($program) {
+                $liveStudent = Student::firstOrCreate(
+                    ['parent_id' => $liveParent->id, 'name' => 'Nadia Putri'],
+                    [
+                        'branch_id' => $bdg->id,
+                        'student_code' => 'AS-STD-0099',
+                        'pin_hash' => Hash::make('123456'),
+                        'pin_enabled' => true,
+                    ]
+                );
+                $liveLead = \App\Models\Lead::firstOrCreate(
+                    ['parent_id' => $liveParent->id, 'name' => 'Nadia Putri', 'program_id' => $program->id],
+                    [
+                        'education_level' => 'sd',
+                        'origin_school' => 'SD Salman Al Farisi Bandung',
+                        'parent_email' => $liveParentEmail,
+                        'branch_id' => $bdg->id,
+                        'status' => 'leads',
+                        'consented_at' => now(),
+                    ]
+                );
+                $invNumber = 'INV/BDG/'.$today->format('Ym').'/9001';
+                if (! Invoice::where('number', $invNumber)->exists()) {
+                    $cols = array_flip(\Illuminate\Support\Facades\Schema::getColumnListing('registrations'));
+                    $regPayload = array_intersect_key([
+                        'lead_id' => $liveLead->id,
+                        'student_id' => $liveStudent->id,
+                        'branch_id' => $bdg->id,
+                        'program_id' => $program->id,
+                        'student_name' => 'Nadia Putri',
+                        'education_level' => 'sd',
+                        'origin_school' => 'SD Salman Al Farisi Bandung',
+                        'parent_name' => $liveParent->name,
+                        'parent_email' => $liveParentEmail,
+                        'parent_phone' => $liveParent->phone,
+                        'status' => 'terverifikasi',
+                        'verified_at' => now(),
+                        'type' => 'baru',
+                    ], $cols);
+                    $liveReg = \App\Models\Registration::create($regPayload);
+                    Invoice::create([
+                        'registration_id' => $liveReg->id,
+                        'number' => $invNumber,
+                        'subtotal' => (float) $program->price,
+                        'discount_amount' => 0,
+                        'amount' => (float) $program->price,
+                        'due_date' => $today->copy()->addDays(7)->toDateString(),
+                        'status' => 'unpaid',
+                        'issued_at' => now(),
+                    ]);
+                }
+            }
+
+            // Live Gmail ATS Candidate ready for 1-Klik Hire (onboarding email lands directly in real Gmail Inbox!)
+            JobApplication::firstOrCreate(
+                ['job_posting_id' => $jobCodingBdg->id, 'email' => $liveCandEmail],
+                [
+                    'branch_id' => $bdg->id,
+                    'applicant_name' => 'Salsa Azzahra (Live Gmail Kandidat)',
+                    'phone' => '081288990077',
+                    'education' => 'S1 Ilmu Komputer UPI',
+                    'experience_years' => 2,
+                    'portfolio_url' => 'https://github.com/salsa-demo',
+                    'cover_letter' => 'Siap diuji 1-Klik Hire agar email atur password masuk ke Inbox Gmail asli.',
+                    'resume_path' => 'hr-resumes/cv-nadia-demo.pdf',
+                    'stage' => 'offer',
+                    'rating' => 5,
+                    'notes' => 'Siap 1-Klik Hire saat Live Demo!',
+                    'reviewed_by' => $hrHq->id,
+                ]
             );
         }
     }
