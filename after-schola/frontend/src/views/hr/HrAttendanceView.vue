@@ -15,7 +15,8 @@ const summary = ref({ total: 0, hadir: 0, terlambat: 0, outside_geofence: 0 })
 
 const shiftForm = reactive({ branch_id: '', code: '', name: '', start_time: '08:00', end_time: '17:00', late_tolerance_minutes: 15 })
 const today = todayWib()
-const filters = reactive({ from: today.slice(0, 8) + '01', to: today, outside_only: false })
+const fourteenDaysAgo = new Date(Date.now() - 14 * 86400000 + 7 * 3600000).toISOString().slice(0, 10)
+const filters = reactive({ from: fourteenDaysAgo, to: today, outside_only: false })
 const inputCls = 'min-h-[44px] w-full rounded-xl border border-outline-variant bg-white px-space-sm py-2 font-body-md text-on-surface'
 
 async function load() {

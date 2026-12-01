@@ -21,7 +21,7 @@ class SaveBranchRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'regex:/^[A-Z0-9]{2,10}$/', Rule::unique('branches', 'code')->ignore($this->route('branch'))],
+            'code' => ['nullable', 'string', 'regex:/^[A-Z0-9]{2,10}$/', Rule::unique('branches', 'code')->ignore($this->route('branch'))],
             'address' => ['nullable', 'string', 'max:1000'],
             'maps_url' => ['nullable', 'url', 'max:500'],
             'operating_hours' => ['nullable', 'string', 'max:160'],

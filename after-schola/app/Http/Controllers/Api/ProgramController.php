@@ -31,6 +31,20 @@ class ProgramController extends Controller
 
         $program = Program::create($data);
 
+        // When created from UI with auto_setup_defaults=true, immediately seed starter levels & rubric criteria
+        // so the brand-new program works end-to-end in Trial Slots, Classes, LMS, and Report Evaluations.
+        if ($request->boolean('auto_setup_defaults')) {
+            $program->levels()->createMany([
+                ['name' => 'Beginner', 'sort_order' => 1],
+                ['name' => 'Intermediate', 'sort_order' => 2],
+            ]);
+            $program->rubricCriteria()->createMany([
+                ['name' => 'Logika & Pemahaman Konsep', 'max_score' => 100],
+                ['name' => 'Kreativitas & Kualitas Karya', 'max_score' => 100],
+                ['name' => 'Sikap Belajar & Kolaborasi', 'max_score' => 100],
+            ]);
+        }
+
         return (new ProgramResource($program->load(['levels', 'rubricCriteria'])))->response()->setStatusCode(201);
     }
 

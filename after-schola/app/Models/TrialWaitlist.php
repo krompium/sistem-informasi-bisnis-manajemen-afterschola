@@ -41,6 +41,6 @@ class TrialWaitlist extends Model
             return $query;
         }
 
-        return $query->whereIn('trial_waitlists.branch_id', $user->accessibleBranchIds());
+        return $query->where(fn (Builder $q) => $q->whereNull('trial_waitlists.branch_id')->orWhereIn('trial_waitlists.branch_id', $user->accessibleBranchIds()));
     }
 }

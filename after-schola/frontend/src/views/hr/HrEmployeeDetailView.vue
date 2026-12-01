@@ -6,12 +6,15 @@ import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { confirmDialog, toast } from '@/lib/feedback'
 import { formatDateShort, formatRupiah, todayWib, unwrap } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
+const auth = useAuthStore()
+const manualContractNo = ref(false)
 const loading = ref(true)
 const error = ref('')
 const employee = ref(null)
-const tab = ref('contracts')
+const tab = ref(['contracts', 'documents', 'edit'].includes(String(route.query.tab || '')) ? String(route.query.tab) : 'contracts')
 const options = reactive({ branches: [], departments: [], positions: [], managers: [], ptkp_statuses: [], shifts: [] })
 
 const editForm = reactive({
@@ -94,7 +97,7 @@ async function addContract() {
   savingContract.value = true
   try {
     const fd = new FormData()
-    fd.append('contract_number', contractForm.contract_number.trim())
+    if (manualContractNo.value && auth.isManagement && contractForm.contract_number.trim()) fd.append('contract_number', contractForm.contract_number.trim())
     fd.append('contract_type', contractForm.contract_type)
     fd.append('start_date', contractForm.start_date)
     if (contractForm.end_date) fd.append('end_date', contractForm.end_date)
@@ -195,14 +198,22 @@ onMounted(load)
 
       <!-- Tab Kontrak -->
       <section v-if="tab === 'contracts'" class="flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
-        <form class="grid grid-cols-1 gap-2 sm:grid-cols-3" @submit.prevent="addContract">
-          <input v-model="contractForm.contract_number" required placeholder="No. Kontrak (PKWT/2026/001)" :class="inputCls" />
-          <select v-model="contractForm.contract_type" :class="inputCls"><option value="pkwt">PKWT</option><option value="pkwtt">PKWTT</option><option value="mitra_trainer">Mitra Trainer</option><option value="addendum">Addendum</option></select>
-          <input v-model.number="contractForm.base_salary" type="number" min="0" required placeholder="Gaji Pokok (Rp)" :class="inputCls" />
-          <input v-model="contractForm.start_date" type="date" required :class="inputCls" />
-          <input v-model="contractForm.end_date" type="date" :class="inputCls" />
-          <input type="file" accept=".pdf,image/jpeg,image/png" :class="inputCls" @change="contractForm.document = $event.target.files?.[0] || null" />
-          <button type="submit" :disabled="savingContract" class="min-h-[42px] rounded-xl bg-primary-container px-4 text-sm font-bold text-on-primary sm:col-span-3">Tambah Kontrak</button>
+        <form class="flex flex-col gap-3 rounded-2xl bg-[#FAF8F4] p-4 text-xs" @submit.prevent="addContract">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <b class="text-sm text-[#0B2A5B]">Tambah Kontrak Kerja (Nomor Kontrak Otomatis)</b>
+            <label v-if="auth.isManagement" class="flex cursor-pointer items-center gap-1.5 font-semibold text-blue-700">
+              <input v-model="manualContractNo" type="checkbox" /> <span>Isi No. Kontrak Manual (Management)</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label class="font-bold">Jenis Kontrak *<select v-model="contractForm.contract_type" :class="inputCls"><option value="pkwt">PKWT (Kontrak)</option><option value="pkwtt">PKWTT (Tetap)</option><option value="mitra_trainer">Mitra Trainer</option><option value="addendum">Addendum</option></select></label>
+            <label class="font-bold">Gaji Pokok Kontrak (Rp) *<input v-model.number="contractForm.base_salary" type="number" min="0" required :class="inputCls" /></label>
+            <label class="font-bold">Tanggal Mulai *<input v-model="contractForm.start_date" type="date" required :class="inputCls" /></label>
+            <label class="font-bold">Tanggal Berakhir (PKWT/Mitra)<input v-model="contractForm.end_date" type="date" :class="inputCls" /></label>
+            <label class="font-bold sm:col-span-2">Lampiran PDF Kontrak (Opsional)<input type="file" accept=".pdf,image/jpeg,image/png" :class="inputCls" @change="contractForm.document = $event.target.files?.[0] || null" /></label>
+          </div>
+          <label v-if="manualContractNo && auth.isManagement" class="max-w-sm font-bold">Nomor Kontrak Custom (Opsional)<input v-model="contractForm.contract_number" placeholder="Kosongkan untuk auto-generate (PKWT/BDG/2026/001)" :class="inputCls" /></label>
+          <div><button type="submit" :disabled="savingContract" class="min-h-[42px] rounded-xl bg-primary-container px-5 text-sm font-bold text-on-primary">Tambah Kontrak</button></div>
         </form>
         <div v-for="c in employee.contracts || []" :key="c.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low p-3 text-sm">
           <div><b>{{ c.contract_number }} ({{ c.contract_type }})</b><p class="text-xs text-on-surface-variant">{{ formatDateShort(c.start_date) }} s.d. {{ c.end_date ? formatDateShort(c.end_date) : 'Tetap' }} • {{ formatRupiah(c.base_salary) }}</p></div>
@@ -215,12 +226,12 @@ onMounted(load)
 
       <!-- Tab Dokumen Privat -->
       <section v-if="tab === 'documents'" class="flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
-        <form class="grid grid-cols-1 gap-2 sm:grid-cols-4" @submit.prevent="addDocument">
-          <select v-model="docForm.category" :class="inputCls"><option value="ktp">KTP</option><option value="npwp">NPWP</option><option value="ijazah">Ijazah</option><option value="kontrak">Kontrak</option><option value="sertifikat">Sertifikat</option><option value="lainnya">Lainnya</option></select>
-          <input v-model="docForm.title" required placeholder="Judul Dokumen" :class="inputCls" />
-          <input v-model="docForm.expires_at" type="date" :class="inputCls" />
-          <input type="file" accept=".pdf,image/jpeg,image/png" required :class="inputCls" @change="docForm.file = $event.target.files?.[0] || null" />
-          <button type="submit" :disabled="savingDoc" class="min-h-[42px] rounded-xl bg-primary-container px-4 text-sm font-bold text-on-primary sm:col-span-4">Unggah Dokumen Privat</button>
+        <form class="grid grid-cols-1 gap-3 rounded-2xl bg-[#FAF8F4] p-4 text-xs sm:grid-cols-4" @submit.prevent="addDocument">
+          <label class="font-bold">Kategori Dokumen *<select v-model="docForm.category" :class="inputCls"><option value="ktp">KTP</option><option value="npwp">NPWP</option><option value="ijazah">Ijazah</option><option value="kontrak">Kontrak</option><option value="sertifikat">Sertifikat</option><option value="lainnya">Lainnya</option></select></label>
+          <label class="font-bold">Judul Dokumen *<input v-model="docForm.title" required placeholder="mis. Scan KTP Terbaru" :class="inputCls" /></label>
+          <label class="font-bold">Berlaku Sampai (Opsional)<input v-model="docForm.expires_at" type="date" :class="inputCls" /></label>
+          <label class="font-bold">Berkas PDF/JPG/PNG *<input type="file" accept=".pdf,image/jpeg,image/png" required :class="inputCls" @change="docForm.file = $event.target.files?.[0] || null" /></label>
+          <div class="sm:col-span-4"><button type="submit" :disabled="savingDoc" class="min-h-[42px] rounded-xl bg-primary-container px-5 text-sm font-bold text-on-primary">Unggah Dokumen Privat</button></div>
         </form>
         <div v-for="d in employee.documents || []" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low p-3 text-sm">
           <div><b>{{ d.title }} ({{ d.category }})</b><p class="text-xs text-on-surface-variant">Diunggah {{ d.uploaded_by || '-' }}</p></div>
@@ -234,7 +245,7 @@ onMounted(load)
       <!-- Tab Edit Profil & Penugasan Shift -->
       <section v-if="tab === 'edit'" class="rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
         <form class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="saveProfile">
-          <label class="text-xs font-semibold">NIP / Kode Karyawan<input v-model="editForm.employee_code" required :class="inputCls" /></label>
+          <label class="text-xs font-semibold">NIP / Kode Karyawan (Otomatis — ubah manual khusus Management)<input v-model="editForm.employee_code" :readonly="!auth.isManagement" required :class="inputCls + (!auth.isManagement ? ' bg-stone-100 text-stone-500' : '')" /></label>
           <label class="text-xs font-semibold">Cabang<select v-model="editForm.branch_id" required :class="inputCls"><option v-for="b in options.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
           <label class="text-xs font-semibold">Departemen<select v-model="editForm.department_id" :class="inputCls" @change="editForm.job_position_id = ''"><option value="">Belum ditetapkan</option><option v-for="d in options.departments" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
           <label class="text-xs font-semibold">Jabatan<select v-model="editForm.job_position_id" :class="inputCls"><option value="">Belum ditetapkan</option><option v-for="p in filteredPositions" :key="p.id" :value="p.id">{{ p.title }}</option></select></label>

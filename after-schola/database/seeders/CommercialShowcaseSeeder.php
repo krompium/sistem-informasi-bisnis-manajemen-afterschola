@@ -362,6 +362,31 @@ class CommercialShowcaseSeeder extends Seeder
             }
         }
 
+        // Ensure EVERY active ProgramLevel has at least 2 published LMS modules so Portal Siswa & /portal/materi are never empty!
+        foreach ($programs->flatMap->levels as $anyLevel) {
+            if (LearningModule::where('program_level_id', $anyLevel->id)->count() === 0) {
+                LearningModule::create([
+                    'program_level_id' => $anyLevel->id, 'sort_order' => 1,
+                    'title' => 'Modul 1: Dasar & Latihan Mandiri '.$anyLevel->name,
+                    'tools_used' => 'Scratch / Web / Worksheet',
+                    'summary' => 'Materi pengantar dan latihan proyek pertama untuk level '.$anyLevel->name.'.',
+                    'material_url' => 'https://scratch.mit.edu/ideas',
+                    'slide_pdf_path' => 'lms-materials/demo-slide-modul-1.pdf',
+                    'assignment_prompt' => 'Selesaikan latihan modul 1 dan kumpulkan link/foto hasil karyamu!',
+                    'estimated_minutes' => 90, 'is_published' => true,
+                ]);
+            }
+        }
+
+        // Seed 1 demo partner school assigned to trainer1 so Laporan Ekspo has an active school choice.
+        if ($trainer1 && class_exists(\App\Models\School::class)) {
+            $demoSchool = \App\Models\School::firstOrCreate(
+                ['name' => 'SD Salman Al Farisi Bandung'],
+                ['address' => 'Jl. Tubagus Ismail VIII, Bandung', 'pic_name' => 'Ibu Ratna', 'pic_phone' => '081277766655']
+            );
+            $trainer1->assignedSchools()->syncWithoutDetaching([$demoSchool->id]);
+        }
+
         // Add 2 extra modules on a second program level so /management/lms-modul looks like a rich curriculum
         $secondLevel = $programs->flatMap->levels->first(fn ($l) => ! $level || $l->id !== $level->id);
         if ($secondLevel) {
@@ -411,6 +436,26 @@ class CommercialShowcaseSeeder extends Seeder
 
         $upcomingSession = null;
         if ($activeEnrollment && $trainer1) {
+            // Ensure at least 1 regular session exists TODAY so Trainer Dashboard & Attendance Today are alive!
+            $todaySessExists = ClassSession::where('class_group_id', $activeEnrollment->class_group_id)
+                ->whereDate('date', $today->toDateString())
+                ->exists();
+            if (! $todaySessExists) {
+                $nextMeetingToday = (int) ClassSession::where('class_group_id', $activeEnrollment->class_group_id)->max('meeting_no') + 1;
+                ClassSession::create([
+                    'class_group_id' => $activeEnrollment->class_group_id,
+                    'trainer_id' => $trainer1->id,
+                    'date' => $today->toDateString(),
+                    'start_time' => '15:00',
+                    'end_time' => '16:30',
+                    'meeting_no' => max(1, $nextMeetingToday),
+                    'mode' => 'onsite',
+                    'branch_room_id' => $labBdg1->id,
+                    'meeting_url' => 'https://meet.google.com/afterschola-today-live',
+                    'material_url' => 'https://scratch.mit.edu/ideas',
+                    'note' => 'Sesi live hari ini (siap uji absensi 4 status & check-in trainer).',
+                ]);
+            }
             $upcomingSession = ClassSession::where('class_group_id', $activeEnrollment->class_group_id)
                 ->whereDate('date', '>=', $today->copy()->addDays(1)->toDateString())
                 ->orderBy('date')
@@ -581,7 +626,7 @@ class CommercialShowcaseSeeder extends Seeder
         // ------------------------------------------------------------------
         $attStaff = array_values(array_filter([$empTrainer1, $empHrHq, $empHrBdg, $empFin, $empDev]));
         foreach ($attStaff as $sIdx => $empObj) {
-            foreach ([5, 4, 3, 2, 1] as $dIdx => $daysAgo) {
+            foreach ([5, 4, 3, 2, 1, 0] as $dIdx => $daysAgo) {
                 $attDate = $today->copy()->subDays($daysAgo)->toDateString();
                 if (StaffAttendance::where('employee_profile_id', $empObj->id)->whereDate('date', $attDate)->exists()) {
                     continue;
@@ -940,8 +985,19 @@ class CommercialShowcaseSeeder extends Seeder
         // ------------------------------------------------------------------
         // 11. Finance Refund (Gross -> Refund -> Net Income), Midtrans/Comm/Audit Logs & Developer Board (2 Projects, 7 Tasks)
         // ------------------------------------------------------------------
-        $paidInvoices = Invoice::where('status', 'paid')->with('registration')->orderBy('id')->take(2)->get();
+        $paidInvoices = Invoice::where('status', 'paid')->with(['registration', 'payments'])->orderBy('id')->take(2)->get();
         $paidInv = $paidInvoices->first();
+        // Ensure at least 1 confirmed payment falls inside the CURRENT calendar month so KPI Income & Laporan Pemasukan are never Rp0 on the 1st of a month!
+        $hasCurrentMonthIncome = \App\Models\Payment::where('status', 'confirmed')
+            ->whereYear('confirmed_at', $today->year)
+            ->whereMonth('confirmed_at', $today->month)
+            ->exists();
+        if (! $hasCurrentMonthIncome && $paidInv) {
+            $pRow = $paidInv->payments->firstWhere('status', 'confirmed');
+            if ($pRow) {
+                $pRow->update(['confirmed_at' => now(), 'paid_date' => $today->toDateString()]);
+            }
+        }
         if ($paidInv) {
             if (! InvoiceRefund::where('invoice_id', $paidInv->id)->exists() && (float) $paidInv->amount >= 200000) {
                 $refundAmt = 100000;

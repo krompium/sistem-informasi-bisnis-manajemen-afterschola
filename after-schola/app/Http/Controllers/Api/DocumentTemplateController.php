@@ -68,9 +68,9 @@ class DocumentTemplateController extends Controller
             'show_project_section' => ['sometimes', 'boolean'],
             'footer_note' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'custom_logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:3072'],
-            'signature_1' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
-            'signature_2' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
-            'stamp' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'signature_1' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
+            'signature_2' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
+            'stamp' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
         ]);
 
         foreach ([

@@ -11,7 +11,7 @@ const auth = useAuthStore()
 const loading = ref(true)
 const rows = ref([])
 const search = ref('')
-const status = ref('unpaid')
+const status = ref('')
 const busyId = ref(null)
 
 const inputCls =
@@ -177,14 +177,33 @@ onMounted(load)
       </p>
     </div>
 
+    <div class="mb-space-sm flex flex-wrap gap-1.5">
+      <button
+        v-for="pill in [
+          { val: '', label: 'Semua Invoice' },
+          { val: 'unpaid', label: 'Belum Lunas' },
+          { val: 'paid', label: 'Lunas (Bisa Refund)' },
+          { val: 'refunded', label: 'Dikembalikan (Refund)' },
+          { val: 'void', label: 'Dibatalkan' },
+        ]"
+        :key="pill.val"
+        type="button"
+        class="min-h-[38px] rounded-full px-3.5 text-xs font-bold transition"
+        :class="status === pill.val ? 'bg-[#0B2A5B] text-white shadow-2xs' : 'border border-outline-variant bg-white text-on-surface hover:bg-surface-container-low'"
+        @click="status = pill.val"
+      >
+        {{ pill.label }}
+      </button>
+    </div>
+
     <div class="mb-space-md flex flex-col gap-space-sm sm:flex-row">
       <input v-model="search" placeholder="Cari nomor invoice, siswa, atau wali..." :class="[inputCls, 'flex-1']" />
       <select v-model="status" :class="[inputCls, 'sm:w-52']">
-        <option value="unpaid">Belum lunas</option>
-        <option value="paid">Lunas</option>
-        <option value="void">Dibatalkan</option>
-        <option value="refunded">Dikembalikan (Refund)</option>
         <option value="">Semua</option>
+        <option value="unpaid">Belum lunas</option>
+        <option value="paid">Lunas (Bisa Refund)</option>
+        <option value="refunded">Dikembalikan (Refund)</option>
+        <option value="void">Dibatalkan</option>
       </select>
     </div>
 

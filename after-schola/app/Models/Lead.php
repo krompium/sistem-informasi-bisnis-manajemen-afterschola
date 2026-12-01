@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Lead extends Model
@@ -68,5 +69,15 @@ class Lead extends Model
     public function trialEvaluation(): HasOne
     {
         return $this->hasOne(TrialEvaluation::class);
+    }
+
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(Registration::class)->latest('id');
+    }
+
+    public function latestRegistration(): HasOne
+    {
+        return $this->hasOne(Registration::class)->latestOfMany();
     }
 }

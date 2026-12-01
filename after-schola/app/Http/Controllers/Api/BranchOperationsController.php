@@ -10,6 +10,7 @@ use App\Models\Holiday;
 use App\Models\MakeupClassCredit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Support\CodeGenerator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -36,13 +37,16 @@ class BranchOperationsController extends Controller
 
         $data = $request->validate([
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')],
-            'code' => ['required', 'string', 'max:24', Rule::unique('branch_rooms', 'code')->where('branch_id', $request->integer('branch_id'))],
+            'code' => ['nullable', 'string', 'max:24', Rule::unique('branch_rooms', 'code')->where('branch_id', $request->integer('branch_id'))],
             'name' => ['required', 'string', 'max:120'],
             'capacity' => ['sometimes', 'integer', 'min:1', 'max:200'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $room = BranchRoom::create([...$data, 'code' => Str::upper(trim($data['code']))]);
+        $code = ! empty($data['code'])
+            ? Str::upper(trim($data['code']))
+            : CodeGenerator::branchRoom((int) $data['branch_id'], $data['name']);
+        $room = BranchRoom::create([...$data, 'code' => $code]);
 
         return response()->json(['data' => $room->load('branch:id,code,name')], 201);
     }

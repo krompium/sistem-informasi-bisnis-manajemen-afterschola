@@ -25,6 +25,7 @@ const checkoutChannel = ref('qris')
 const checkoutTx = ref(null)
 const checkoutBusy = ref(false)
 const simulateBusy = ref(false)
+const syncBusy = ref(false)
 
 const CHANNELS = [
   { value: 'qris', label: 'QRIS (Semua E-Wallet & Mobile Banking)', icon: 'qr_code_2' },
@@ -135,14 +136,14 @@ async function startCheckout() {
         const snap = await ensureSnapScript()
         snap.pay(checkoutTx.value.snap_token, {
           onSuccess: async () => {
-            toast.success('Pembayaran diterima! Memperbarui status tagihan…')
-            checkoutInvoice.value = null
-            checkoutTx.value = null
-            await load()
+            await syncLiveCheckout(true)
           },
           onPending: async () => {
-            toast.success('Instruksi pembayaran dibuat. Selesaikan sebelum batas waktu.')
-            await load()
+            toast.success('Instruksi pembayaran dibuat. Setelah bayar, klik Cek Status Pembayaran.')
+            await syncLiveCheckout(false)
+          },
+          onClose: async () => {
+            await syncLiveCheckout(false)
           },
           onError: () => toast.error('Pembayaran gagal diproses. Silakan coba lagi.'),
         })
@@ -158,6 +159,28 @@ async function startCheckout() {
     toast.error(errMsg(err, 'Gagal membuat transaksi pembayaran instan.'))
   } finally {
     checkoutBusy.value = false
+  }
+}
+
+async function syncLiveCheckout(showPendingToast = true) {
+  if (!checkoutInvoice.value || !checkoutTx.value || checkoutTx.value.is_mock) return
+  syncBusy.value = true
+  try {
+    const { data } = await api.post('/parent/invoices/' + checkoutInvoice.value.id + '/checkout/' + checkoutTx.value.id + '/sync')
+    checkoutTx.value = data.data
+    if (data.invoice_status === 'paid' || ['settlement', 'capture'].includes(data.data?.transaction_status)) {
+      toast.success('Pembayaran terverifikasi LUNAS dari Midtrans! Kuitansi PDF siap diunduh.')
+      checkoutInvoice.value = null
+      checkoutTx.value = null
+      await load()
+    } else if (showPendingToast) {
+      toast.success('Status Midtrans saat ini: ' + (data.data?.transaction_status || 'pending') + '. Selesaikan bayar lalu cek ulang.')
+      await load()
+    }
+  } catch (err) {
+    if (showPendingToast) toast.error(errMsg(err, 'Gagal menyinkronkan status dari Midtrans.'))
+  } finally {
+    syncBusy.value = false
   }
 }
 
@@ -394,7 +417,13 @@ onMounted(load)
               <p class="mt-1 break-all font-mono text-sm font-bold text-slate-900">{{ checkoutTx.payment_code }}</p>
               <button type="button" class="mt-2 rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-blue-700" @click="copyText(checkoutTx.payment_code, 'Kode pembayaran')">Salin Kode</button>
             </div>
-            <a v-if="!checkoutTx.is_mock && checkoutTx.redirect_url" :href="checkoutTx.redirect_url" target="_blank" rel="noopener" class="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#1D4ED8] px-5 text-sm font-bold text-white">Buka Halaman Midtrans Snap</a>
+            <div v-if="!checkoutTx.is_mock" class="mt-2 flex flex-col gap-2">
+              <a v-if="checkoutTx.redirect_url" :href="checkoutTx.redirect_url" target="_blank" rel="noopener" class="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#1D4ED8] px-5 text-sm font-bold text-white">Buka Halaman Midtrans Snap</a>
+              <button type="button" :disabled="syncBusy" class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60" @click="syncLiveCheckout(true)">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
+                <span>{{ syncBusy ? 'Memeriksa Midtrans…' : 'Cek & Verifikasi Status Lunas (Midtrans)' }}</span>
+              </button>
+            </div>
           </div>
 
           <button

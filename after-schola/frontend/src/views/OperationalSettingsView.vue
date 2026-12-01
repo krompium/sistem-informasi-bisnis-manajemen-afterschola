@@ -124,6 +124,16 @@ onMounted(load)
     <div v-if="loading" class="h-40 animate-pulse rounded-2xl bg-surface-container"></div>
 
     <form v-else-if="tab === 'payroll' && canPayroll" class="grid gap-3 rounded-2xl border border-stone-200 bg-white p-space-lg text-xs shadow-sm sm:grid-cols-3" @submit.prevent="saveSection('payroll')">
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-slate-700 sm:col-span-3">
+        <div>
+          <b class="block text-[#0B2A5B]">Di Mana Pengaturan Honor &amp; Payroll Ini Berlaku Otomatis?</b>
+          <p class="mt-0.5">Nilai di bawah ini otomatis dipakai saat HR klik <b>Generate Payroll</b> (untuk menghitung honor sesi trainer bila tarif pribadi di Struktur Gaji = Rp0, bonus weekend, potongan terlambat, lembur, unpaid leave, dan plafon BPJS 2026) serta pada kotak <b>Estimasi Honor Bulan Ini</b> di Portal Karyawan Trainer.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <RouterLink to="/hr/payroll" class="rounded-lg bg-[#0B2A5B] px-3 py-1.5 font-bold text-white">Buka Payroll &amp; Slip Gaji →</RouterLink>
+          <RouterLink to="/ess" class="rounded-lg border border-blue-300 bg-white px-3 py-1.5 font-bold text-blue-800">Lihat Portal Karyawan (ESS)</RouterLink>
+        </div>
+      </div>
       <label class="font-bold">Tarif Default Sesi Utama (Rp)<input v-model.number="form.default_session_rate_utama" type="number" min="0" :class="inputCls" /></label>
       <label class="font-bold">Tarif Default Asisten (Rp)<input v-model.number="form.default_session_rate_asisten" type="number" min="0" :class="inputCls" /></label>
       <label class="font-bold">Tarif Default Pengganti (Rp)<input v-model.number="form.default_session_rate_pengganti" type="number" min="0" :class="inputCls" /></label>
@@ -139,6 +149,10 @@ onMounted(load)
     </form>
 
     <form v-else-if="tab === 'academic' && canAcademic" class="grid gap-3 rounded-2xl border border-stone-200 bg-white p-space-lg text-xs shadow-sm sm:grid-cols-3" @submit.prevent="saveSection('academic')">
+      <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-slate-700 sm:col-span-3">
+        <b class="block text-[#0B2A5B]">Berlaku Otomatis di Modul Akademik &amp; Trainer:</b>
+        <p class="mt-0.5">Mengatur batas jam Check-In Trainer, default kuota sesi program, ambang pengingat perpanjangan, batas jam izin untuk Make-Up Credit, maks. reschedule trial, Streak Freeze, predikat Raport 6-Bagian, dan daftar Tag Observasi Cepat Trainer.</p>
+      </div>
       <label class="font-bold">Batas Check-In Trainer (Jam pasca sesi)<input v-model.number="form.trainer_checkin_max_hours_after_end" type="number" min="1" max="72" :class="inputCls" /></label>
       <label class="font-bold">Default Kuota Sesi Program<input v-model.number="form.default_sessions_quota" type="number" min="1" max="200" :class="inputCls" /></label>
       <label class="font-bold">Ambang Alert Sisa Kuota Sesi<input v-model.number="form.low_quota_alert_threshold" type="number" min="0" max="20" :class="inputCls" /></label>
@@ -154,6 +168,10 @@ onMounted(load)
     </form>
 
     <form v-else-if="tab === 'commerce' && canCommerce" class="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-space-lg text-xs shadow-sm" @submit.prevent="saveSection('commerce')">
+      <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-slate-700">
+        <b class="block text-[#0B2A5B]">Berlaku Otomatis di Portal Orang Tua &amp; Keuangan:</b>
+        <p class="mt-0.5">Mengontrol tombol Daftar Program Langsung (Tanpa Trial) di Portal Orang Tua, syarat jumlah anak pada Voucher Kakak-Beradik, izin Refund Parsial di menu Invoice Keuangan, dan teks kebijakan refund pada Kuitansi PDF.</p>
+      </div>
       <label class="flex items-center gap-2 font-bold"><input v-model="form.allow_direct_enrollment" type="checkbox" class="h-4 w-4" /> Izinkan Daftar Program Langsung Tanpa Trial di Portal Orang Tua</label>
       <label class="flex items-center gap-2 font-bold"><input v-model="form.allow_partial_refund" type="checkbox" class="h-4 w-4" /> Izinkan Refund Sebagian (jika nonaktif, Keuangan wajib refund penuh)</label>
       <label class="max-w-xs font-bold">Minimal Anak Unik untuk Voucher Kakak-Beradik<input v-model.number="form.sibling_min_children" type="number" min="1" max="10" :class="inputCls" /></label>

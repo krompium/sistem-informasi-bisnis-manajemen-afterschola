@@ -23,7 +23,7 @@ function emptyForm() {
   return {
     name: '', jenjang: 'SD', cluster: 'Coding', age_range: '7-12 thn', tipe: 'online',
     description: '', price: '', sessions_quota: 8, duration_minutes: 90,
-    tools_used: '', capstone_project: '', promo_video_url: '', is_active: true,
+    tools_used: '', capstone_project: '', promo_video_url: '', is_active: true, auto_setup_defaults: true,
     cover_image: null, syllabus_pdf: null,
   }
 }
@@ -83,6 +83,7 @@ async function submitForm() {
     if (form.capstone_project) fd.append('capstone_project', form.capstone_project)
     if (form.promo_video_url) fd.append('promo_video_url', form.promo_video_url)
     fd.append('is_active', form.is_active ? '1' : '0')
+    if (!editTarget.value && form.auto_setup_defaults) fd.append('auto_setup_defaults', '1')
     if (form.cover_image) fd.append('cover_image', form.cover_image)
     if (form.syllabus_pdf) fd.append('syllabus_pdf', form.syllabus_pdf)
 
@@ -173,27 +174,40 @@ onMounted(loadPrograms)
     <SlideOverDrawer :open="drawerOpen" :title="editTarget ? 'Ubah Program' : 'Tambah Program Baru'" subtitle="Form 3 Seksi + Upload Cover & Silabus PDF" @close="drawerOpen = false">
       <form class="flex flex-col gap-3 text-xs" @submit.prevent="submitForm">
         <p v-if="formError" class="rounded-xl bg-error-container px-3 py-2 text-on-error-container">{{ formError }}</p>
-        <label class="font-bold">Nama Program<input v-model="form.name" required :class="inputCls" /></label>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="font-bold">Jenjang<select v-model="form.jenjang" required :class="inputCls"><option v-for="j in JENJANG_OPTIONS" :key="j" :value="j">{{ j }}</option></select></label>
-          <label class="font-bold">Rumpun / Cluster<select v-model="form.cluster" :class="inputCls"><option v-for="c in CLUSTERS" :key="c" :value="c">{{ c }}</option></select></label>
-          <label class="font-bold">Mode<select v-model="form.tipe" :class="inputCls"><option v-for="t in TIPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option></select></label>
-          <label class="font-bold">Rentang Usia<input v-model="form.age_range" placeholder="mis. 7-12 thn" :class="inputCls" /></label>
+        <div class="space-y-3 rounded-2xl bg-[#FAF8F4] p-4">
+          <b class="block text-sm text-[#0B2A5B]">1. Informasi Wajib Program</b>
+          <label class="block font-bold">Nama Program *<input v-model="form.name" required placeholder="mis. Coding & Game Dev" :class="inputCls" /></label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="font-bold">Jenjang *<select v-model="form.jenjang" required :class="inputCls"><option v-for="j in JENJANG_OPTIONS" :key="j" :value="j">{{ j }}</option></select></label>
+            <label class="font-bold">Mode Belajar *<select v-model="form.tipe" :class="inputCls"><option v-for="t in TIPE_OPTIONS" :key="t.value" :value="t.value">{{ t.label }}</option></select></label>
+            <label class="font-bold">Biaya Paket (Rp) *<input v-model="form.price" type="number" min="0" required placeholder="500000" :class="inputCls" /></label>
+            <label class="font-bold">Kuota Sesi / Paket *<input v-model.number="form.sessions_quota" type="number" min="1" max="200" required :class="inputCls" /></label>
+          </div>
+          <label class="block font-bold">Deskripsi Singkat<textarea v-model="form.description" rows="2" placeholder="Jelaskan manfaat utama program ini..." :class="inputCls"></textarea></label>
         </div>
-        <AssetDropzone label="Cover / Thumbnail Program" :existing-url="editTarget?.cover_image_url || ''" @select="form.cover_image = $event" />
-        <AssetDropzone label="Brosur / Silabus PDF (Dapat Diunduh Publik)" hint="File PDF maks. 5 MB" accept=".pdf,application/pdf" :is-pdf="true" :existing-url="editTarget?.syllabus_pdf_url || ''" @select="form.syllabus_pdf = $event" />
-        <label class="font-bold">Link Video Cuplikan (YouTube/Drive)<input v-model="form.promo_video_url" type="url" placeholder="https://youtu.be/..." :class="inputCls" /></label>
-        <label class="font-bold">Deskripsi Program<textarea v-model="form.description" rows="2" :class="inputCls"></textarea></label>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="font-bold">Tools / Perangkat<input v-model="form.tools_used" placeholder="Scratch 3.0, Python" :class="inputCls" /></label>
-          <label class="font-bold">Target Proyek Akhir<input v-model="form.capstone_project" placeholder="Mini Game 2D" :class="inputCls" /></label>
-        </div>
-        <div class="grid grid-cols-3 gap-2">
-          <label class="font-bold">Biaya (Rp)<input v-model="form.price" type="number" min="0" required :class="inputCls" /></label>
-          <label class="font-bold">Kuota Sesi<input v-model.number="form.sessions_quota" type="number" min="1" max="200" required :class="inputCls" /></label>
-          <label class="font-bold">Durasi (Menit)<input v-model.number="form.duration_minutes" type="number" min="30" max="360" :class="inputCls" /></label>
-        </div>
+
+        <details class="rounded-2xl border border-stone-200 bg-white p-4">
+          <summary class="cursor-pointer font-bold text-[#0B2A5B]">2. Detail Kurikulum &amp; Media Promosi (Opsional)</summary>
+          <div class="mt-3 flex flex-col gap-3">
+            <div class="grid grid-cols-3 gap-2">
+              <label class="font-bold">Rumpun<select v-model="form.cluster" :class="inputCls"><option v-for="c in CLUSTERS" :key="c" :value="c">{{ c }}</option></select></label>
+              <label class="font-bold">Rentang Usia<input v-model="form.age_range" placeholder="7-12 thn" :class="inputCls" /></label>
+              <label class="font-bold">Durasi (Menit)<input v-model.number="form.duration_minutes" type="number" min="30" max="360" :class="inputCls" /></label>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="font-bold">Tools / Perangkat<input v-model="form.tools_used" placeholder="Scratch 3.0, Python" :class="inputCls" /></label>
+              <label class="font-bold">Target Proyek Akhir<input v-model="form.capstone_project" placeholder="Mini Game 2D" :class="inputCls" /></label>
+            </div>
+            <AssetDropzone label="Cover / Thumbnail Program" :existing-url="editTarget?.cover_image_url || ''" @select="form.cover_image = $event" />
+            <AssetDropzone label="Brosur / Silabus PDF (Dapat Diunduh Publik)" hint="File PDF maks. 5 MB" accept=".pdf,application/pdf" :is-pdf="true" :existing-url="editTarget?.syllabus_pdf_url || ''" @select="form.syllabus_pdf = $event" />
+            <label class="font-bold">Link Video Cuplikan (YouTube/Drive)<input v-model="form.promo_video_url" type="url" placeholder="https://youtu.be/..." :class="inputCls" /></label>
+          </div>
+        </details>
         <label class="flex items-center gap-2 font-bold"><input v-model="form.is_active" type="checkbox" /> Aktifkan program ini</label>
+        <label v-if="!editTarget" class="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] font-semibold text-emerald-900">
+          <input v-model="form.auto_setup_defaults" type="checkbox" class="mt-0.5" />
+          <span>Otomatis buatkan 2 Level bawaan (Beginner, Intermediate) &amp; 3 Kriteria Rubrik agar program baru langsung siap dipakai di Kelas, Trial, &amp; Raport.</span>
+        </label>
         <button type="submit" :disabled="saving" class="min-h-[44px] rounded-xl brand-bg-primary text-sm font-bold text-white disabled:opacity-60">{{ saving ? 'Menyimpan…' : 'Simpan Program & Aset' }}</button>
       </form>
     </SlideOverDrawer>

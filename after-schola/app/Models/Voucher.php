@@ -55,7 +55,7 @@ class Voucher extends Model
             return $query;
         }
 
-        return $query->whereIn('vouchers.branch_id', $user->accessibleBranchIds());
+        return $query->where(fn (Builder $q) => $q->whereNull('vouchers.branch_id')->orWhereIn('vouchers.branch_id', $user->accessibleBranchIds()));
     }
 
     public function calculateDiscount(float $subtotal): float
@@ -103,15 +103,26 @@ class Voucher extends Model
         }
 
         if ($this->is_sibling_only) {
-            $leadNames = Lead::where('parent_id', $parent->id)
-                ->where('status', '!=', 'not_continued')
-                ->pluck('name');
-            $studentNames = Student::where('parent_id', $parent->id)->pluck('name');
-            $uniqueChildren = $leadNames->merge($studentNames)
-                ->map(fn ($n) => mb_strtolower(preg_replace('/\s+/', ' ', trim((string) $n))))
-                ->filter()
+            // Deduplicate: count distinct Students + ONLY Leads that have NOT been converted to a Student.
+            // Prevents 1 child ("Hana" in Lead + "Hana Wijaya" in Student) from being counted as 2 children!
+            $convertedLeadIds = Registration::whereNotNull('student_id')
+                ->whereIn('lead_id', Lead::where('parent_id', $parent->id)->select('id'))
+                ->pluck('lead_id')
                 ->unique()
-                ->count();
+                ->all();
+
+            $studentNames = Student::where('parent_id', $parent->id)->pluck('name');
+            $unconvertedLeadNames = Lead::where('parent_id', $parent->id)
+                ->where('status', '!=', 'not_continued')
+                ->when($convertedLeadIds !== [], fn ($q) => $q->whereNotIn('id', $convertedLeadIds))
+                ->pluck('name');
+
+            $normalize = static fn ($n) => mb_strtolower(preg_replace('/\s+/', ' ', trim((string) $n)));
+            $studentNorms = $studentNames->map($normalize)->filter()->unique()->values();
+            $extraLeadNorms = $unconvertedLeadNames->map($normalize)->filter()->unique()
+                ->reject(fn ($ln) => $studentNorms->contains(fn ($sn) => $sn === $ln || str_starts_with($sn, $ln.' ') || str_starts_with($ln, $sn.' ')));
+
+            $uniqueChildren = $studentNorms->count() + $extraLeadNorms->count();
             $minChildren = OperationalPolicy::siblingMinChildren();
             if ($uniqueChildren < $minChildren) {
                 throw ValidationException::withMessages(['code' => ['Promo kakak-beradik hanya berlaku bagi keluarga dengan minimal '.$minChildren.' anak berbeda yang aktif/terdaftar.']]);

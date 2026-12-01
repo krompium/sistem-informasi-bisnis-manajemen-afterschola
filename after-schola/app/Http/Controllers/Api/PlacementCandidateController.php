@@ -15,7 +15,7 @@ class PlacementCandidateController extends Controller
         $query = Registration::inBranchesOf($request->user())
             ->where('status', 'terverifikasi')
             ->whereHas('invoices', fn ($invoice) => $invoice->where('status', 'paid'))
-            ->whereDoesntHave('student.enrollments', fn ($enrollment) => $enrollment->where('status', 'aktif'))
+            ->where(fn ($q) => $q->whereNull('student_id')->orWhereRaw("NOT EXISTS (SELECT 1 FROM enrollments e JOIN class_groups cg ON cg.id = e.class_group_id WHERE e.student_id = registrations.student_id AND e.status = 'aktif' AND cg.program_id = registrations.program_id)"))
             ->with(['program:id,name', 'branch:id,name', 'decision.evaluation.level:id,name'])
             ->orderBy('id');
 

@@ -97,6 +97,17 @@ watch(() => [filters.branch_id, filters.department_id, filters.employment_type, 
   load()
 })
 
+async function syncInternalUsers() {
+  try {
+    const { data } = await api.post('/hr/employees/sync-users')
+    const n = data?.data?.created_count ?? 0
+    toast.success(n > 0 ? n + ' user staf baru otomatis disinkronkan ke HR & ESS!' : 'Semua akun staf internal sudah memiliki profil HR.')
+    await load()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal menyinkronkan user ke HR.'))
+  }
+}
+
 onMounted(() => {
   loadOptions()
   load()
@@ -111,10 +122,16 @@ onMounted(() => {
         <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Direktori Karyawan</h1>
         <p class="font-body-md text-body-md text-on-surface-variant">Database kepegawaian, NPWP/PTKP, rekening payroll, kontrak, dan dokumen privat.</p>
       </div>
-      <button type="button" class="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-xl bg-primary-container px-space-md py-2 font-label-lg text-on-primary shadow-sm hover:opacity-95" @click="openCreate">
-        <span class="material-symbols-outlined text-[18px]">person_add</span>
-        <span>Tambah Karyawan</span>
-      </button>
+      <div class="flex flex-wrap gap-2 self-start">
+        <button type="button" class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-primary/40 bg-white px-4 text-xs font-bold text-primary hover:bg-blue-50" @click="syncInternalUsers">
+          <span class="material-symbols-outlined text-[18px]">sync</span>
+          <span>Sinkronkan Akun Staf</span>
+        </button>
+        <button type="button" class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary-container px-space-md py-2 font-label-lg text-on-primary shadow-sm hover:opacity-95" @click="openCreate">
+          <span class="material-symbols-outlined text-[18px]">person_add</span>
+          <span>Tambah Karyawan</span>
+        </button>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 gap-space-xs sm:grid-cols-2 lg:grid-cols-5">
@@ -151,23 +168,27 @@ onMounted(() => {
       Belum ada profil karyawan yang cocok dengan filter.
     </div>
     <div v-else class="overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm">
-      <RouterLink
+      <div
         v-for="e in employees"
         :key="e.id"
-        :to="'/hr/karyawan/' + e.id"
-        class="flex flex-col gap-2 border-b border-surface-container px-space-md py-space-sm last:border-0 hover:bg-surface-container-low/70 sm:flex-row sm:items-center"
+        class="flex flex-col gap-2 border-b border-surface-container px-space-md py-space-sm last:border-0 hover:bg-surface-container-low/50 sm:flex-row sm:items-center"
       >
-        <div class="flex flex-col">
-          <span class="font-label-lg font-bold text-on-surface">{{ e.user?.name }} <span class="font-normal text-on-surface-variant">• {{ e.employee_code }}</span></span>
-          <span class="font-body-sm text-on-surface-variant">{{ e.job_position?.title || 'Tanpa jabatan' }} • {{ e.department?.name || 'Tanpa dept' }} • {{ e.branch?.name }}</span>
-        </div>
+        <RouterLink :to="'/hr/karyawan/' + e.id" class="flex flex-1 flex-col">
+          <span class="font-label-lg font-bold text-on-surface hover:text-primary">{{ e.user?.name }} <span class="font-normal text-on-surface-variant">• {{ e.employee_code }}</span></span>
+          <span class="font-body-sm text-on-surface-variant">{{ e.job_position?.title || 'Tanpa jabatan' }} • {{ e.department?.name || 'Tanpa dept' }} • {{ e.branch?.name }} • Masuk {{ formatDateShort(e.join_date) }}</span>
+        </RouterLink>
         <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
           <span class="rounded-full bg-surface-container px-2.5 py-0.5 font-label-sm font-semibold uppercase text-on-surface-variant">{{ e.employment_type }} • {{ e.ptkp_status }}</span>
           <span v-if="e.active_contract" class="font-body-sm font-semibold text-primary">{{ formatRupiah(e.active_contract.base_salary) }}</span>
           <span :class="['rounded-full px-2.5 py-0.5 font-label-sm font-semibold capitalize', STATUS_TONE[e.employment_status] || 'bg-slate-100 text-slate-700']">{{ e.employment_status }}</span>
-          <span class="font-body-sm text-on-surface-variant">Masuk {{ formatDateShort(e.join_date) }}</span>
+          <RouterLink :to="'/hr/karyawan/' + e.id + '?tab=edit'" class="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 hover:bg-blue-100">
+            <span class="material-symbols-outlined text-[15px]">edit</span><span>Edit Profil</span>
+          </RouterLink>
+          <RouterLink :to="'/hr/karyawan/' + e.id" class="inline-flex min-h-[36px] items-center rounded-lg border border-outline-variant bg-white px-3 text-xs font-bold text-on-surface hover:bg-surface-container-low">
+            Kontrak &amp; Dok
+          </RouterLink>
         </div>
-      </RouterLink>
+      </div>
     </div>
 
     <!-- Modal tambah karyawan -->
@@ -187,7 +208,7 @@ onMounted(() => {
                 <option v-for="u in options.available_users" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NIP / Kode Karyawan</span><input v-model="form.employee_code" required maxlength="30" placeholder="EMP-BDG-001" :class="inputCls" /></label>
+            <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NIP / Kode Karyawan (kosongkan = otomatis)</span><input v-model="form.employee_code" maxlength="30" placeholder="Otomatis dibuat sistem (EMP-...)" :class="inputCls" /></label>
             <label class="flex flex-col gap-1">
               <span class="font-label-md font-semibold text-on-surface-variant">Cabang Penempatan</span>
               <select v-model="form.branch_id" required :class="inputCls">

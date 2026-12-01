@@ -62,7 +62,7 @@ class SaveEmployeeProfileRequest extends FormRequest
                     $fail('Atasan langsung tidak boleh diri sendiri.');
                 }
             }],
-            'employee_code' => ['required', 'string', 'max:30', Rule::unique('employee_profiles', 'employee_code')->ignore($employee?->id)],
+            'employee_code' => ['nullable', 'string', 'max:30', Rule::unique('employee_profiles', 'employee_code')->ignore($employee?->id)],
             'employment_type' => ['required', Rule::in(EmployeeProfile::TYPES)],
             'employment_status' => ['required', Rule::in(EmployeeProfile::STATUSES)],
             'join_date' => ['required', 'date_format:Y-m-d'],

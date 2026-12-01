@@ -8,7 +8,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const now = new Date()
-const filters = reactive({ from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now) })
+const filters = reactive({ from: ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30)), to: ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14)) })
 const tab = ref('recap')
 const loading = ref(true)
 const error = ref('')

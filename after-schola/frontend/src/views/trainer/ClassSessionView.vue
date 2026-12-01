@@ -260,9 +260,9 @@ onMounted(load)
       <section v-if="isPelaksana" class="mb-space-md rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
         <h2 class="mb-space-xs font-label-lg text-label-lg font-semibold text-on-surface">Check-in Saya</h2>
 
-        <div v-if="myCheckIn" class="flex flex-col gap-1 font-body-md text-body-md text-on-surface">
-          <span>Tercatat pukul {{ checkInTime }} • {{ statuses.find((x) => x.value === myCheckIn.status)?.label }}</span>
-          <a v-if="myCheckIn.photo_url" :href="myCheckIn.photo_url" target="_blank" rel="noopener" class="font-label-md text-label-md text-primary">Lihat {{ isOnsite ? 'foto' : 'screenshot' }}</a>
+        <div v-if="myCheckIn" class="flex flex-col gap-1 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 font-body-md text-body-md text-emerald-950">
+          <span class="font-bold">✓ Check-in tercatat pukul {{ checkInTime }} WIB • {{ statuses.find((x) => x.value === myCheckIn.status)?.label }}</span>
+          <a v-if="myCheckIn.photo_url" :href="myCheckIn.photo_url" target="_blank" rel="noopener" class="font-label-md text-xs font-bold text-primary underline">Lihat {{ isOnsite ? 'foto kehadiran' : 'screenshot kelas' }}</a>
         </div>
 
         <form v-else class="flex flex-col gap-space-sm" @submit.prevent="submitCheckIn">
@@ -295,8 +295,13 @@ onMounted(load)
 
           <input v-model="checkin.note" maxlength="255" placeholder="Catatan (opsional)" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface" />
 
-          <button type="submit" :disabled="checkinBusy || (isOnsite && needsProof && checkin.latitude === null)" class="min-h-[48px] rounded-xl bg-primary-container font-label-lg text-label-lg text-on-primary shadow-sm transition-all active:scale-95 disabled:opacity-60">
-            {{ checkinBusy ? 'Mengirim...' : 'Check-in' }}
+          <div v-if="needsProof" class="flex flex-wrap gap-2 text-[11px] font-semibold">
+            <span :class="photo ? 'text-emerald-700' : 'text-amber-800'">{{ photo ? '✓ Foto/bukti siap' : '• Wajib pilih foto/bukti' }}</span>
+            <span v-if="isOnsite" :class="checkin.latitude !== null ? 'text-emerald-700' : 'text-amber-800'">{{ checkin.latitude !== null ? '✓ Lokasi GPS terkunci' : '• Wajib klik Ambil lokasi saya' }}</span>
+          </div>
+
+          <button type="submit" :disabled="checkinBusy" class="min-h-[48px] rounded-xl bg-primary-container font-label-lg text-label-lg text-on-primary shadow-sm transition-all active:scale-95 disabled:opacity-60">
+            {{ checkinBusy ? 'Mengirim...' : 'Simpan Check-in' }}
           </button>
         </form>
       </section>

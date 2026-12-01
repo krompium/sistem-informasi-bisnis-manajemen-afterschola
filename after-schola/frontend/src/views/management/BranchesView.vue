@@ -16,6 +16,7 @@ const showForm = ref(false)
 const editing = ref(null)
 const saving = ref(false)
 const formError = ref('')
+const manualCode = ref(false)
 const form = reactive({ name: '', code: '', address: '', operating_hours: '', maps_url: '', whatsapp_number: '', photo: null })
 const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface'
 
@@ -43,6 +44,7 @@ function openForm(branch = null) {
     whatsapp_number: branch?.whatsapp_number ?? '',
     photo: null,
   })
+  manualCode.value = !!branch
   formError.value = ''
   showForm.value = true
 }
@@ -61,7 +63,7 @@ async function submit() {
   try {
     const fd = new FormData()
     fd.append('name', form.name)
-    fd.append('code', form.code.toUpperCase())
+    if (manualCode.value && form.code.trim()) fd.append('code', form.code.trim().toUpperCase())
     if (form.address) fd.append('address', form.address)
     if (form.operating_hours) fd.append('operating_hours', form.operating_hours)
     if (form.maps_url) fd.append('maps_url', form.maps_url)
@@ -134,7 +136,16 @@ onMounted(load)
       <form class="flex flex-col gap-3 text-xs" @submit.prevent="submit">
         <p v-if="formError" class="rounded-xl bg-error-container px-3 py-2 text-on-error-container">{{ formError }}</p>
         <label class="font-bold">Nama Cabang<input v-model="form.name" required :class="inputCls" /></label>
-        <label class="font-bold">Kode Cabang (2-10 kapital/angka)<input v-model="form.code" required maxlength="10" class="uppercase" :class="inputCls" /></label>
+        <div class="rounded-xl border border-stone-200 bg-[#FAF8F4] p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-[#0B2A5B]">Kode Cabang</span>
+            <label v-if="auth.isManagement" class="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-blue-700">
+              <input v-model="manualCode" type="checkbox" /> <span>Atur Kode Manual (Management)</span>
+            </label>
+          </div>
+          <input v-if="manualCode && auth.isManagement" v-model="form.code" maxlength="10" placeholder="Kosongkan untuk auto-generate (mis. BDG)" class="mt-2 uppercase" :class="inputCls" />
+          <p v-else class="mt-1 text-[11px] text-emerald-700">✓ Kode cabang dibuat otomatis oleh sistem dari nama cabang.</p>
+        </div>
         <AssetDropzone label="Foto Lokasi / Lab Cabang" :existing-url="editing?.photo_url || ''" @select="form.photo = $event" />
         <label class="font-bold">Alamat Lengkap<textarea v-model="form.address" rows="2" :class="inputCls"></textarea></label>
         <label class="font-bold">Jam Operasional<input v-model="form.operating_hours" placeholder="Selasa-Minggu, 09:00-18:00 WIB" :class="inputCls" /></label>

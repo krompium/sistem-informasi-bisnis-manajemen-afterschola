@@ -8,6 +8,7 @@ use App\Http\Resources\PerformanceReviewResource;
 use App\Models\EmployeeProfile;
 use App\Models\KpiTemplate;
 use App\Models\PerformanceReview;
+use App\Support\CodeGenerator;
 use App\Support\EmployeePerformanceMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class HrPerformanceController extends Controller
         $data = $request->validate([
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
             'job_position_id' => ['nullable', 'integer', Rule::exists('job_positions', 'id')],
-            'code' => ['required', 'string', 'max:25', Rule::unique('kpi_templates', 'code')],
+            'code' => ['nullable', 'string', 'max:25', Rule::unique('kpi_templates', 'code')],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
             'weight_percent' => ['required', 'integer', 'min:1', 'max:100'],
@@ -42,6 +43,7 @@ class HrPerformanceController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $data['code'] = ! empty($data['code']) ? strtoupper(trim($data['code'])) : CodeGenerator::kpiTemplate($data['name']);
         $tpl = KpiTemplate::create($data);
 
         return (new KpiTemplateResource($tpl->load(['department:id,name', 'jobPosition:id,title'])))->response()->setStatusCode(201);

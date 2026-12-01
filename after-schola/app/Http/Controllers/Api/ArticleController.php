@@ -62,6 +62,10 @@ class ArticleController extends Controller
             $data['cover_image_path'] = $cover->storeAs('article-covers', 'art-'.Str::uuid().'.'.$cover->extension(), 'public');
         }
         unset($data['cover_image']);
+        if (empty($data['read_minutes'])) {
+            $words = str_word_count(strip_tags((string) ($data['content'] ?? '')));
+            $data['read_minutes'] = max(1, min(60, (int) ceil($words / 200)));
+        }
 
         $slug = Str::slug($data['title']).'-'.Str::lower(Str::random(5));
         $article = Article::create([

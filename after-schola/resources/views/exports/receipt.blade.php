@@ -18,8 +18,8 @@
         table.rows td.label { width: 32%; color: #475569; }
         .amount-box { margin-top: 10px; padding: 8px 10px; border: 1.5px solid {{ $primary }}; background: #f8fafc; }
         .sig-tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
-        .sig-img { max-height: 36px; max-width: 100px; display: block; margin: 0 auto 2px; }
-        .stamp-img { max-height: 48px; max-width: 64px; }
+        .sig-img { height: 44px; width: auto; display: block; margin: 0 auto 2px; }
+        .stamp-img { height: 54px; width: auto; }
         .muted { color: #64748b; font-size: 8.5px; margin-top: 8px; }
     </style>
 </head>
@@ -62,10 +62,10 @@
                 @if(!empty($refundPolicy))<div class="muted">{{ $refundPolicy }}</div>@endif
             </td>
             <td style="width:13%; text-align:right; vertical-align:bottom;">
-                @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" class="stamp-img" alt="Stempel" />@endif
+                @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" height="54" class="stamp-img" alt="Stempel" />@endif
             </td>
-            <td style="width:22%; text-align:center; vertical-align:bottom; font-size:9px;">
-                @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" class="sig-img" alt="TTD" />@endif
+            <td style="width:24%; text-align:center; vertical-align:bottom; font-size:9px;">
+                @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" height="44" class="sig-img" alt="TTD" />@endif
                 <div style="border-top:1px solid #94a3b8; margin:3px 6px;"></div>
                 <strong>{{ $template->signatory_1_name ?? 'Tim Keuangan' }}</strong><br />{{ $template->signatory_1_role ?? 'Finance' }}
             </td>

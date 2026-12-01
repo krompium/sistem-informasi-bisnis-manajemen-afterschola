@@ -1,11 +1,13 @@
 <script setup>
-// HR Slice 4: ATS Job Postings, Candidate Pipeline, Private CV Download & 1-Click Hire.
+// HR Slice 4: ATS Job Postings, Candidate Pipeline, Private CV Download & 1-Click Hire (auto-generated NIP & Contract No).
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { todayWib, unwrap } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
 const loading = ref(true)
 const error = ref('')
 const tab = ref('pipeline')
@@ -19,14 +21,15 @@ const jobForm = reactive({
 })
 
 const hiringApp = ref(null)
+const manualHireCodes = ref(false)
 const hireForm = reactive({
   role: 'trainer', employee_code: '', join_date: todayWib(), ptkp_status: 'TK/0',
-  base_salary: '', contract_number: '', contract_end_date: '',
+  base_salary: '', create_contract: true, contract_number: '', contract_end_date: '',
 })
 const hireBusy = ref(false)
 
 const STAGES = ['applied', 'screening', 'micro_teaching', 'interview', 'offer', 'rejected']
-const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 py-1.5 text-sm text-on-surface'
+const inputCls = 'mt-1 min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 py-1.5 text-sm text-on-surface'
 
 async function load() {
   loading.value = true
@@ -56,7 +59,7 @@ async function createJob() {
       closes_at: jobForm.closes_at || null,
     })
     Object.assign(jobForm, { title: '', description: '', requirements: '', benefits: '' })
-    toast.success('Lowongan berhasil dibuat.')
+    toast.success('Lowongan berhasil diterbitkan ke halaman /karir.')
     await load()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Gagal membuat lowongan.'))
@@ -90,19 +93,39 @@ async function downloadCv(app) {
 
 function openHire(app) {
   hiringApp.value = app
-  Object.assign(hireForm, { role: 'trainer', employee_code: 'EMP-' + app.id, base_salary: '', contract_number: '', contract_end_date: '' })
+  manualHireCodes.value = false
+  const nextYear = new Date()
+  nextYear.setFullYear(nextYear.getFullYear() + 1)
+  Object.assign(hireForm, {
+    role: 'trainer',
+    employee_code: '',
+    join_date: todayWib(),
+    ptkp_status: 'TK/0',
+    base_salary: '',
+    create_contract: true,
+    contract_number: '',
+    contract_end_date: app.job?.employment_type === 'pkwtt' ? '' : nextYear.toISOString().slice(0, 10),
+  })
 }
 
 async function confirmHire() {
   hireBusy.value = true
   try {
-    await api.post('/hr/applications/' + hiringApp.value.id + '/hire', {
-      ...hireForm,
+    const payload = {
+      role: hireForm.role,
+      join_date: hireForm.join_date,
+      ptkp_status: hireForm.ptkp_status,
       base_salary: hireForm.base_salary !== '' ? Number(hireForm.base_salary) : null,
-      contract_number: hireForm.contract_number.trim() || null,
+      create_contract: !!hireForm.create_contract,
       contract_end_date: hireForm.contract_end_date || null,
-    })
-    toast.success('Kandidat berhasil di-hire! Akun user, profil karyawan, dan tautan atur password telah dibuat.')
+    }
+    if (manualHireCodes.value && auth.isManagement) {
+      if (hireForm.employee_code.trim()) payload.employee_code = hireForm.employee_code.trim().toUpperCase()
+      if (hireForm.contract_number.trim()) payload.contract_number = hireForm.contract_number.trim()
+    }
+    const { data } = await api.post('/hr/applications/' + hiringApp.value.id + '/hire', payload)
+    const nip = data?.data?.employee_code || ''
+    toast.success('Kandidat berhasil di-hire (NIP: ' + nip + ')! Akun login & email atur password telah dikirim.')
     hiringApp.value = null
     await load()
   } catch (err) {
@@ -151,24 +174,24 @@ onMounted(load)
             <option v-for="s in STAGES" :key="s" :value="s">{{ s }}</option>
           </select>
           <input v-model="a.notes" placeholder="Catatan HR / hasil micro-teaching..." :class="inputCls" />
-          <button type="button" class="min-h-[40px] rounded-xl border border-outline-variant px-3 text-xs font-bold" @click="updateStage(a)">Simpan Catatan</button>
+          <button type="button" class="mt-1 min-h-[42px] rounded-xl border border-outline-variant px-3 text-xs font-bold" @click="updateStage(a)">Simpan Catatan</button>
         </div>
       </div>
     </section>
 
-    <section v-if="tab === 'jobs'" class="flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
-      <form class="flex flex-col gap-2" @submit.prevent="createJob">
-        <h2 class="font-headline-sm font-bold">Publikasikan Lowongan Baru</h2>
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <input v-model="jobForm.title" required placeholder="Judul Lowongan" :class="inputCls" />
-          <select v-model="jobForm.branch_id" required :class="inputCls"><option v-for="b in options.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
-          <select v-model="jobForm.employment_type" :class="inputCls"><option value="pkwt">PKWT</option><option value="pkwtt">PKWTT</option><option value="mitra_trainer">Mitra Trainer</option></select>
-          <select v-model="jobForm.work_mode" :class="inputCls"><option value="onsite">Onsite</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select>
-          <input v-model="jobForm.salary_min" type="number" min="0" placeholder="Gaji Min (opsional)" :class="inputCls" />
-          <input v-model="jobForm.salary_max" type="number" min="0" placeholder="Gaji Max (opsional)" :class="inputCls" />
+    <section v-if="tab === 'jobs'" class="flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg text-xs shadow-sm">
+      <form class="flex flex-col gap-3 rounded-2xl bg-[#FAF8F4] p-4" @submit.prevent="createJob">
+        <h2 class="font-headline-sm font-bold text-[#0B2A5B]">Publikasikan Lowongan Baru</h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label class="font-bold">Judul Lowongan *<input v-model="jobForm.title" required placeholder="mis. Trainer Robotika Bandung" :class="inputCls" /></label>
+          <label class="font-bold">Cabang *<select v-model="jobForm.branch_id" required :class="inputCls"><option v-for="b in options.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
+          <label class="font-bold">Tipe Kontrak *<select v-model="jobForm.employment_type" :class="inputCls"><option value="pkwt">PKWT (Kontrak)</option><option value="pkwtt">PKWTT (Tetap)</option><option value="mitra_trainer">Mitra Trainer</option></select></label>
+          <label class="font-bold">Mode Kerja *<select v-model="jobForm.work_mode" :class="inputCls"><option value="onsite">Onsite</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></label>
+          <label class="font-bold">Rentang Gaji Min (Rp)<input v-model="jobForm.salary_min" type="number" min="0" placeholder="Opsional" :class="inputCls" /></label>
+          <label class="font-bold">Rentang Gaji Max (Rp)<input v-model="jobForm.salary_max" type="number" min="0" placeholder="Opsional" :class="inputCls" /></label>
         </div>
-        <textarea v-model="jobForm.description" rows="2" required placeholder="Deskripsi pekerjaan" :class="inputCls"></textarea>
-        <textarea v-model="jobForm.requirements" rows="2" required placeholder="Kualifikasi" :class="inputCls"></textarea>
+        <label class="font-bold">Deskripsi Pekerjaan *<textarea v-model="jobForm.description" rows="2" required placeholder="Jelaskan tanggung jawab posisi ini..." :class="inputCls"></textarea></label>
+        <label class="font-bold">Kualifikasi *<textarea v-model="jobForm.requirements" rows="2" required placeholder="Pendidikan, keahlian, pengalaman..." :class="inputCls"></textarea></label>
         <button type="submit" class="min-h-[44px] self-start rounded-xl bg-primary-container px-5 text-sm font-bold text-on-primary">Terbitkan Lowongan</button>
       </form>
       <div v-for="j in jobs" :key="j.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low p-3 text-sm">
@@ -177,19 +200,37 @@ onMounted(load)
       </div>
     </section>
 
-    <!-- Modal 1-Klik Hire -->
+    <!-- Modal 1-Klik Hire (Auto-Generated NIP & Contract Number) -->
     <div v-if="hiringApp" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/40 p-4 backdrop-blur-sm" @click.self="hiringApp = null">
-      <form class="flex w-full max-w-lg flex-col gap-3 rounded-2xl bg-white p-6 shadow-xl" @submit.prevent="confirmHire">
-        <h2 class="font-headline-sm font-bold text-on-surface">1-Klik Hire: {{ hiringApp.applicant_name }}</h2>
-        <p class="text-xs text-on-surface-variant">Sistem akan membuat akun login, profil karyawan (probation), struktur gaji/kontrak, dan mengirim email atur password ke {{ hiringApp.email }}.</p>
-        <div class="grid grid-cols-2 gap-2">
-          <select v-model="hireForm.role" required :class="inputCls"><option value="trainer">Trainer</option><option value="hr">HR</option><option value="finance">Keuangan</option><option value="developer">Developer</option><option value="management">Management</option></select>
-          <input v-model="hireForm.employee_code" required placeholder="NIP / Kode Karyawan" :class="inputCls" />
-          <input v-model="hireForm.join_date" type="date" required :class="inputCls" />
-          <input v-model="hireForm.base_salary" type="number" min="0" placeholder="Gaji Pokok (Rp)" :class="inputCls" />
-          <input v-model="hireForm.contract_number" placeholder="No. Kontrak (opsional)" :class="inputCls" />
-          <input v-model="hireForm.contract_end_date" type="date" placeholder="Akhir Kontrak" :class="inputCls" />
+      <form class="flex w-full max-w-lg flex-col gap-3 rounded-2xl bg-white p-6 text-xs shadow-xl" @submit.prevent="confirmHire">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="font-headline-sm text-base font-bold text-on-surface">1-Klik Hire: {{ hiringApp.applicant_name }}</h2>
+            <p class="text-on-surface-variant">Akun login, profil karyawan (probation), NIP, nomor kontrak &amp; email atur password dibuat otomatis.</p>
+          </div>
+          <button type="button" class="rounded-full p-1 text-stone-400 hover:bg-stone-100" @click="hiringApp = null"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="font-bold">Peran Sistem *<select v-model="hireForm.role" required :class="inputCls"><option value="trainer">Trainer</option><option value="hr">HR</option><option value="finance">Keuangan</option><option value="developer">Developer</option><option value="management">Management</option></select></label>
+          <label class="font-bold">Tanggal Mulai Masuk *<input v-model="hireForm.join_date" type="date" required :class="inputCls" /></label>
+          <label class="font-bold">Gaji Pokok (Rp)<input v-model="hireForm.base_salary" type="number" min="0" placeholder="mis. 5500000" :class="inputCls" /></label>
+          <label class="font-bold">Akhir Kontrak (PKWT/Mitra)<input v-model="hireForm.contract_end_date" type="date" :class="inputCls" /></label>
+        </div>
+
+        <div class="rounded-xl bg-[#FAF8F4] p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-emerald-700">✓ NIP &amp; Nomor Kontrak otomatis dibuat sistem</span>
+            <label v-if="auth.isManagement" class="flex cursor-pointer items-center gap-1 font-semibold text-blue-700">
+              <input v-model="manualHireCodes" type="checkbox" /> <span>Atur Manual</span>
+            </label>
+          </div>
+          <div v-if="manualHireCodes && auth.isManagement" class="mt-2 grid grid-cols-2 gap-2">
+            <label class="font-bold">NIP Custom<input v-model="hireForm.employee_code" placeholder="Auto jika kosong" class="uppercase" :class="inputCls" /></label>
+            <label class="font-bold">No. Kontrak Custom<input v-model="hireForm.contract_number" placeholder="Auto jika kosong" :class="inputCls" /></label>
+          </div>
+        </div>
+
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="min-h-[42px] rounded-xl px-4 text-sm" @click="hiringApp = null">Batal</button>
           <button type="submit" :disabled="hireBusy" class="min-h-[42px] rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white disabled:opacity-60">Konfirmasi Hire</button>

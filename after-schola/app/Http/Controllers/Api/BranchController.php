@@ -8,6 +8,7 @@ use App\Http\Resources\BranchResource;
 use App\Models\Branch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use App\Support\CodeGenerator;
 use Illuminate\Support\Str;
 
 /** CRUD cabang (permission: manage branches) + upload foto cabang & metadata operasional. */
@@ -21,6 +22,11 @@ class BranchController extends Controller
     public function store(SaveBranchRequest $request)
     {
         $data = $request->validated();
+        if (empty($data['code'])) {
+            $data['code'] = CodeGenerator::branch($data['name']);
+        } else {
+            $data['code'] = Str::upper(trim($data['code']));
+        }
         if ($photo = $request->file('photo')) {
             $data['photo_path'] = $photo->storeAs('branch-assets', 'branch-'.Str::uuid().'.'.$photo->extension(), 'public');
         }
@@ -41,6 +47,11 @@ class BranchController extends Controller
     public function update(SaveBranchRequest $request, Branch $branch)
     {
         $data = $request->validated();
+        if (array_key_exists('code', $data) && empty($data['code'])) {
+            unset($data['code']);
+        } elseif (! empty($data['code'])) {
+            $data['code'] = Str::upper(trim($data['code']));
+        }
         if ($photo = $request->file('photo')) {
             if ($branch->photo_path && Storage::disk('public')->exists($branch->photo_path)) {
                 Storage::disk('public')->delete($branch->photo_path);

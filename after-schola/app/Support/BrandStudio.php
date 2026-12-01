@@ -125,7 +125,7 @@ class BrandStudio
         };
     }
 
-    /** Convert a stored image file into an inline data URI so DomPDF renders it reliably offline/locally. */
+    /** Convert a stored image into a DomPDF-safe inline data URI (normalizes WebP/alpha/interlaced PNG via GD). */
     public static function imageDataUri(?string $path, string $disk = 'public'): ?string
     {
         if (! $path || ! Storage::disk($disk)->exists($path)) {
@@ -133,9 +133,37 @@ class BrandStudio
         }
         $bytes = Storage::disk($disk)->get($path);
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if ($ext === 'svg') {
+            return 'data:image/svg+xml;base64,'.base64_encode($bytes);
+        }
+
+        if (function_exists('imagecreatefromstring') && function_exists('imagepng')) {
+            $src = @imagecreatefromstring($bytes);
+            if ($src !== false) {
+                $w = imagesx($src);
+                $h = imagesy($src);
+                if ($w > 0 && $h > 0) {
+                    $canvas = imagecreatetruecolor($w, $h);
+                    $white = imagecolorallocate($canvas, 255, 255, 255);
+                    imagefilledrectangle($canvas, 0, 0, $w, $h, $white);
+                    imagealphablending($canvas, true);
+                    imagecopy($canvas, $src, 0, 0, 0, 0, $w, $h);
+                    imageinterlace($canvas, false);
+                    ob_start();
+                    imagepng($canvas);
+                    $pngBytes = (string) ob_get_clean();
+                    imagedestroy($canvas);
+                    imagedestroy($src);
+                    if ($pngBytes !== '') {
+                        return 'data:image/png;base64,'.base64_encode($pngBytes);
+                    }
+                }
+                imagedestroy($src);
+            }
+        }
+
         $mime = match ($ext) {
             'png' => 'image/png',
-            'svg' => 'image/svg+xml',
             'webp' => 'image/webp',
             default => 'image/jpeg',
         };

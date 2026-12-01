@@ -19,8 +19,8 @@
     .pill { display: inline-block; background: #EFF6FF; border: 1px solid #BFDBFE; color: {{ $primary }}; font-size: 11px; font-weight: bold; padding: 5px 14px; border-radius: 16px; margin-bottom: 12px; }
     .footer { width: 100%; border-collapse: collapse; margin-top: 12px; }
     .footer td { width: 33.3%; text-align: center; vertical-align: bottom; font-size: 10px; color: #475569; }
-    .sig-img { max-height: 38px; max-width: 110px; display: block; margin: 0 auto 2px; }
-    .stamp-img { max-height: 52px; max-width: 66px; display: inline-block; vertical-align: middle; margin-left: 6px; }
+    .sig-img { height: 44px; width: auto; display: block; margin: 0 auto 2px; }
+    .stamp-img { height: 54px; width: auto; display: inline-block; vertical-align: middle; margin-left: 6px; }
     .sig-line { border-top: 1px solid #94a3b8; width: 160px; margin: 4px auto 6px; }
     .verify { background: #F8FAFC; border: 1px solid #CBD5E1; padding: 6px 8px; font-size: 8.5px; color: #334155; text-align: center; }
     .qr { width: 72px; height: 72px; display: inline-block; vertical-align: middle; }

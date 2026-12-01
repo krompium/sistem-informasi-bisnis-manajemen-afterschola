@@ -56,7 +56,8 @@ const showForm = ref(false)
 const editing = ref(null)
 const saving = ref(false)
 const formError = ref('')
-const form = reactive({ branch_id: '', program_id: '', level_id: '', name: '', capacity: 10, is_active: true })
+const form = reactive({ branch_id: '', program_id: '', level_id: '', name: '', capacity: 10, is_active: true, initial_trainer_id: '' })
+const initialTrainerChoices = computed(() => form.branch_id ? options.trainers.filter((t) => t.branch_ids.includes(Number(form.branch_id))) : [])
 const levelChoices = computed(() => options.programs.find((p) => p.id === form.program_id)?.levels ?? [])
 
 function openForm(group = null) {
@@ -309,6 +310,13 @@ onMounted(() => {
               <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">Nama kelas</span><input v-model="form.name" required maxlength="100" :class="inputCls" /></label>
               <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">Kapasitas</span><input v-model.number="form.capacity" type="number" min="1" max="100" required :class="inputCls" /></label>
             </div>
+            <label v-if="!editing && form.branch_id" class="flex flex-col gap-1">
+              <span class="font-label-md font-semibold text-on-surface-variant">Tugaskan Trainer Utama (opsional — langsung muncul di Dashboard Trainer)</span>
+              <select v-model="form.initial_trainer_id" :class="inputCls">
+                <option value="">Tugaskan nanti</option>
+                <option v-for="t in initialTrainerChoices" :key="t.id" :value="t.id">{{ t.name }}</option>
+              </select>
+            </label>
             <label v-if="editing" class="flex items-center gap-space-xs"><input v-model="form.is_active" type="checkbox" class="h-4 w-4" /><span class="font-body-md text-on-surface">Kelas aktif</span></label>
           </div>
           <div class="mt-space-lg flex items-center justify-end gap-space-sm">

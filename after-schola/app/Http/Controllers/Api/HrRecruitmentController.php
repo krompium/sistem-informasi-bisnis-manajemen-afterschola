@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
+use App\Support\CodeGenerator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -193,13 +194,21 @@ class HrRecruitmentController extends Controller
 
         $data = $request->validate([
             'role' => ['required', 'in:trainer,hr,finance,developer,management'],
-            'employee_code' => ['required', 'string', 'max:30', Rule::unique('employee_profiles', 'employee_code')],
+            'employee_code' => ['nullable', 'string', 'max:30', Rule::unique('employee_profiles', 'employee_code')],
             'join_date' => ['required', 'date_format:Y-m-d'],
             'ptkp_status' => ['sometimes', Rule::in(EmployeeProfile::PTKP_STATUSES)],
             'base_salary' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
             'contract_number' => ['nullable', 'string', 'max:60', Rule::unique('employment_contracts', 'contract_number')],
             'contract_end_date' => [$needsEnd ? 'required_with:contract_number' : 'nullable', 'nullable', 'date_format:Y-m-d', 'after_or_equal:join_date'],
+            'create_contract' => ['sometimes', 'boolean'],
         ]);
+
+        if (empty($data['employee_code'])) {
+            $data['employee_code'] = CodeGenerator::employee($application->branch_id);
+        }
+        if (empty($data['contract_number']) && ($request->boolean('create_contract') || ! empty($data['contract_end_date']))) {
+            $data['contract_number'] = CodeGenerator::contract($posting->employment_type, $application->branch_id);
+        }
 
         [$user, $employee] = DB::transaction(function () use ($actor, $application, $posting, $data) {
             $user = User::create([

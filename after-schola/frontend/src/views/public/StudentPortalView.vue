@@ -1,6 +1,7 @@
 <script setup>
-// Isolated Student Learning Portal (/siswa): schedule, online join, LMS with link & file upload, and projects.
-import { onMounted, reactive, ref } from 'vue'
+// Gamified & Playful Student Learning Portal (/siswa): Avatar Picker, Live XP & Creator Level,
+// Big Join-Class Card, Mission-Style LMS Cards & Project Showcase (100% isolated from billing).
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -13,6 +14,32 @@ const data = ref(null)
 const tab = ref('schedule')
 const forms = reactive({})
 const busyKey = ref(null)
+
+const AVATARS = [
+  { id: 'robo', name: 'Robo-X', emoji: '🤖', bg: 'bg-blue-100' },
+  { id: 'astro', name: 'Astro', emoji: '🧑‍🚀', bg: 'bg-amber-100' },
+  { id: 'cat', name: 'Cat Coder', emoji: '🐱', bg: 'bg-pink-100' },
+  { id: 'fox', name: 'Fox Dev', emoji: '🦊', bg: 'bg-orange-100' },
+  { id: 'panda', name: 'Panda AI', emoji: '🐼', bg: 'bg-emerald-100' },
+]
+const avatarIdx = ref(Number(localStorage.getItem('afterschola_student_avatar') || 0) % AVATARS.length)
+const currentAvatar = computed(() => AVATARS[avatarIdx.value] || AVATARS[0])
+
+function cycleAvatar() {
+  avatarIdx.value = (avatarIdx.value + 1) % AVATARS.length
+  localStorage.setItem('afterschola_student_avatar', String(avatarIdx.value))
+  toast.success('Avatar diganti ke ' + currentAvatar.value.name + ' ' + currentAvatar.value.emoji)
+}
+
+const totalXp = computed(() => {
+  const s = data.value?.stats
+  if (!s) return 100
+  const reviewedCount = (data.value?.classes || []).flatMap((c) => c.modules || []).filter((m) => m.submission?.status === 'reviewed').length
+  return 100 + (s.present_sessions || 0) * 50 + (s.projects_count || 0) * 80 + reviewedCount * 75
+})
+const creatorLevel = computed(() => Math.floor(totalXp.value / 250) + 1)
+const xpProgressPct = computed(() => Math.min(100, Math.round(((totalXp.value % 250) / 250) * 100)))
+const nextSession = computed(() => data.value?.upcoming_sessions?.[0] || null)
 
 function authHeaders() {
   const tok = localStorage.getItem('afterschola_student_token')
@@ -55,7 +82,7 @@ async function submitProject(enrollId, mod) {
     if (f.attachment) fd.append('attachment', f.attachment)
     await api.post('/student/modules/' + mod.id + '/submissions', fd, { headers: { ...authHeaders(), 'Content-Type': 'multipart/form-data' } })
     f.attachment = null
-    toast.success('Hebat! Tugas proyekmu berhasil dikumpulkan.')
+    toast.success('Keren! Misi proyekmu berhasil dikumpulkan! 🎉')
     await load()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Gagal mengumpulkan tugas.'))
@@ -74,60 +101,149 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-800">
-    <header class="bg-[#0B2A5B] px-4 py-4 text-white shadow">
-      <div class="mx-auto flex max-w-5xl items-center justify-between">
-        <div>
-          <span class="text-[11px] font-bold uppercase tracking-widest text-amber-300">Portal Siswa • {{ data?.student?.student_code }}</span>
-          <h1 class="text-xl font-extrabold">Halo, {{ data?.student?.name || 'Kreator' }}!</h1>
+  <div class="min-h-screen bg-[#FAF8F4] pb-16 text-slate-800">
+    <!-- Playful Hero Header with Avatar Picker & XP Bar -->
+    <header class="bg-gradient-to-r from-[#071D42] via-[#0B2A5B] to-[#1D4ED8] px-4 pb-8 pt-5 text-white shadow-lg">
+      <div class="mx-auto max-w-5xl">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <button type="button" title="Ketuk untuk ganti karakter avatar!" class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-3xl shadow-md transition-transform hover:scale-105 active:scale-95" :class="currentAvatar.bg" @click="cycleAvatar">
+              {{ currentAvatar.emoji }}
+            </button>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold text-[#0B2A5B]">⭐ Level {{ creatorLevel }} Kreator • {{ totalXp }} XP</span>
+                <span class="font-mono text-[11px] text-blue-200">{{ data?.student?.student_code }}</span>
+              </div>
+              <h1 class="mt-1 text-2xl font-extrabold sm:text-3xl">Halo, {{ data?.student?.name || 'Kreator' }}!</h1>
+              <p class="text-xs text-blue-100">Ketuk avatarmu ({{ currentAvatar.name }}) untuk ganti karakter favorit!</p>
+            </div>
+          </div>
+          <button type="button" class="min-h-[42px] rounded-full border border-white/25 bg-white/10 px-4 text-xs font-bold hover:bg-white/20" @click="logout">Keluar</button>
         </div>
-        <button type="button" class="min-h-[40px] rounded-full bg-white/15 px-4 text-xs font-bold hover:bg-white/25" @click="logout">Keluar</button>
+
+        <!-- XP Progress Bar -->
+        <div class="mt-4 rounded-2xl bg-white/10 p-3 backdrop-blur-xs">
+          <div class="mb-1 flex items-center justify-between text-[11px] font-bold">
+            <span>Progres Menuju Level {{ creatorLevel + 1 }}</span>
+            <span class="text-amber-300">{{ xpProgressPct }}%</span>
+          </div>
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+            <div class="h-full rounded-full bg-gradient-to-r from-amber-300 to-amber-500 transition-all duration-500" :style="{ width: xpProgressPct + '%' }"></div>
+          </div>
+        </div>
       </div>
     </header>
-    <main class="mx-auto max-w-5xl px-4 py-6">
-      <div v-if="loading" class="h-40 animate-pulse rounded-3xl bg-slate-200"></div>
+
+    <main class="mx-auto -mt-4 max-w-5xl px-4">
+      <div v-if="loading" class="h-44 animate-pulse rounded-3xl bg-stone-200"></div>
       <template v-else-if="data">
-        <div class="mb-6 grid grid-cols-3 gap-3">
-          <div class="rounded-2xl bg-white p-4 text-center shadow-xs"><p class="text-2xl font-extrabold text-blue-700">{{ data.stats.active_classes }}</p><span class="text-xs text-slate-500">Kelas Aktif</span></div>
-          <div class="rounded-2xl bg-white p-4 text-center shadow-xs"><p class="text-2xl font-extrabold text-emerald-700">{{ data.stats.present_sessions }}</p><span class="text-xs text-slate-500">Sesi Hadir</span></div>
-          <div class="rounded-2xl bg-white p-4 text-center shadow-xs"><p class="text-2xl font-extrabold text-amber-600">{{ data.stats.projects_count }}</p><span class="text-xs text-slate-500">Karya Dibuat</span></div>
+        <!-- Fun Stat Badges -->
+        <div class="mb-5 grid grid-cols-3 gap-3">
+          <div class="rounded-2xl border border-stone-200 bg-white p-4 text-center shadow-xs">
+            <span class="text-xl">🏫</span>
+            <p class="mt-1 text-2xl font-extrabold text-blue-700">{{ data.stats.active_classes }}</p>
+            <span class="text-xs font-semibold text-stone-500">Kelas Aktif</span>
+          </div>
+          <div class="rounded-2xl border border-stone-200 bg-white p-4 text-center shadow-xs">
+            <span class="text-xl">🔥</span>
+            <p class="mt-1 text-2xl font-extrabold text-emerald-700">{{ data.stats.present_sessions }}</p>
+            <span class="text-xs font-semibold text-stone-500">Sesi Hadir</span>
+          </div>
+          <div class="rounded-2xl border border-stone-200 bg-white p-4 text-center shadow-xs">
+            <span class="text-xl">🏆</span>
+            <p class="mt-1 text-2xl font-extrabold text-amber-600">{{ data.stats.projects_count }}</p>
+            <span class="text-xs font-semibold text-stone-500">Karya Dibuat</span>
+          </div>
         </div>
-        <div class="mb-4 grid grid-cols-3 gap-2">
-          <button type="button" :class="['min-h-[44px] rounded-xl text-xs font-extrabold', tab === 'schedule' ? 'bg-[#0B2A5B] text-white' : 'bg-white text-slate-700']" @click="tab = 'schedule'">Jadwal Kelas</button>
-          <button type="button" :class="['min-h-[44px] rounded-xl text-xs font-extrabold', tab === 'lms' ? 'bg-[#0B2A5B] text-white' : 'bg-white text-slate-700']" @click="tab = 'lms'">Materi &amp; Tugas</button>
-          <button type="button" :class="['min-h-[44px] rounded-xl text-xs font-extrabold', tab === 'projects' ? 'bg-[#0B2A5B] text-white' : 'bg-white text-slate-700']" @click="tab = 'projects'">Karya Saya</button>
+
+        <!-- Next Class Highlight Banner -->
+        <section v-if="nextSession" class="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 to-white p-5 shadow-sm">
+          <div>
+            <span class="rounded-full bg-amber-200 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-950">Kelas Berikutnya</span>
+            <h2 class="mt-1 text-lg font-extrabold text-[#0B2A5B]">{{ nextSession.class_name }} • Pertemuan {{ nextSession.meeting_no }}</h2>
+            <p class="text-xs text-stone-600">{{ formatDateShort(nextSession.date) }} • {{ nextSession.start_time }}–{{ nextSession.end_time }} WIB • Kak {{ nextSession.trainer }}<template v-if="nextSession.room"> • {{ nextSession.room }}</template></p>
+          </div>
+          <a v-if="nextSession.meeting_url" :href="nextSession.meeting_url" target="_blank" rel="noopener" class="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-[#1D4ED8] px-5 text-xs font-extrabold text-white shadow-md hover:bg-blue-700">
+            <span class="material-symbols-outlined text-[18px]">videocam</span>
+            <span>Masuk Kelas Sekarang!</span>
+          </a>
+        </section>
+
+        <!-- Playful Pill Tabs -->
+        <div class="mb-5 grid grid-cols-3 gap-2 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-2xs">
+          <button type="button" :class="['min-h-[44px] rounded-xl text-xs font-extrabold transition', tab === 'schedule' ? 'bg-[#0B2A5B] text-white shadow' : 'text-stone-600 hover:bg-stone-50']" @click="tab = 'schedule'">📅 Jadwal Kelas</button>
+          <button type="button" :class="['min-h-[44px] rounded-xl text-xs font-extrabold transition', tab === 'lms' ? 'bg-[#0B2A5B] text-white shadow' : 'text-stone-600 hover:bg-stone-50']" @click="tab = 'lms'">🎯 Misi &amp; Materi</button>
+          <button type="button" :class="['min-h-[44px] rounded-xl text-xs font-extrabold transition', tab === 'projects' ? 'bg-[#0B2A5B] text-white shadow' : 'text-stone-600 hover:bg-stone-50']" @click="tab = 'projects'">🎨 Galeri Karyaku</button>
         </div>
+
+        <!-- Tab Jadwal -->
         <section v-if="tab === 'schedule'" class="flex flex-col gap-3">
-          <p v-if="!data.upcoming_sessions.length" class="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">Belum ada jadwal kelas mendatang.</p>
-          <div v-for="s in data.upcoming_sessions" :key="s.id" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-xs">
-            <div><b>{{ s.class_name }} • Pertemuan {{ s.meeting_no }}</b><p class="text-xs text-slate-600">{{ formatDateShort(s.date) }} • {{ s.start_time }}–{{ s.end_time }} • {{ s.mode }}<template v-if="s.room"> • {{ s.room }}</template></p></div>
-            <a v-if="s.meeting_url" :href="s.meeting_url" target="_blank" rel="noopener" class="rounded-full bg-blue-700 px-4 py-2 text-xs font-bold text-white">Gabung Kelas Online</a>
+          <p v-if="!data.upcoming_sessions.length" class="rounded-3xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">Belum ada jadwal kelas mendatang. Santai dulu ya! 😊</p>
+          <div v-for="s in data.upcoming_sessions" :key="s.id" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs">
+            <div class="flex items-center gap-3">
+              <div class="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-blue-50 text-blue-800">
+                <span class="text-[10px] font-extrabold uppercase">Pert.</span>
+                <b class="text-base leading-none">{{ s.meeting_no }}</b>
+              </div>
+              <div>
+                <b class="text-sm text-[#0B2A5B]">{{ s.class_name }}</b>
+                <p class="text-xs text-stone-600">{{ formatDateShort(s.date) }} • {{ s.start_time }}–{{ s.end_time }} • {{ s.mode }}<template v-if="s.room"> • {{ s.room }}</template></p>
+              </div>
+            </div>
+            <a v-if="s.meeting_url" :href="s.meeting_url" target="_blank" rel="noopener" class="rounded-full bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800">Gabung Kelas Online</a>
           </div>
         </section>
-        <section v-if="tab === 'lms'" class="flex flex-col gap-4">
-          <div v-for="c in data.classes" :key="c.enrollment_id" class="flex flex-col gap-3 rounded-2xl bg-white p-5 shadow-xs">
-            <h2 class="font-extrabold text-[#0B2A5B]">{{ c.program_name }} ({{ c.level_name }}) — {{ c.class_name }}</h2>
-            <div v-for="m in c.modules" :key="m.id" class="flex flex-col gap-2 rounded-xl border border-slate-200 p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2"><b>#{{ m.sort_order }} {{ m.title }}</b><a v-if="m.material_url" :href="m.material_url" target="_blank" rel="noopener" class="rounded-lg bg-[#0B2A5B] px-3 py-1 text-xs font-bold text-white">Buka Materi</a></div>
-              <p v-if="m.assignment_prompt" class="rounded-lg bg-amber-50 p-2 text-xs text-amber-950"><b>Misi Proyek:</b> {{ m.assignment_prompt }}</p>
-              <div v-if="m.submission" class="text-xs text-emerald-800">
-                <p v-if="m.submission.score !== null && m.submission.score !== undefined" class="font-bold">Nilai: {{ m.submission.score }}/100 — {{ m.submission.trainer_feedback }}</p>
-                <a v-if="m.submission.attachment_url" :href="m.submission.attachment_url" target="_blank" rel="noopener" class="font-bold text-blue-700 underline">Lihat Lampiran Tugas</a>
+
+        <!-- Tab Misi & Materi LMS -->
+        <section v-if="tab === 'lms'" class="flex flex-col gap-5">
+          <p v-if="!data.classes.length" class="rounded-3xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">Belum ada kelas aktif untuk misi belajar.</p>
+          <div v-for="c in data.classes" :key="c.enrollment_id" class="flex flex-col gap-3 rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">{{ c.program_name }} • {{ c.level_name }}</span>
+                <h2 class="text-lg font-extrabold text-[#0B2A5B]">{{ c.class_name }}</h2>
+              </div>
+              <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{{ c.modules.length }} Misi</span>
+            </div>
+
+            <div v-for="m in c.modules" :key="m.id" class="flex flex-col gap-3 rounded-2xl border p-4 transition" :class="m.submission?.status === 'reviewed' ? 'border-emerald-200 bg-emerald-50/40' : 'border-stone-200 bg-[#FAF8F4]'">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-lg">{{ m.submission?.status === 'reviewed' ? '🌟' : m.submission ? '🚀' : '🎯' }}</span>
+                  <b class="text-sm text-[#0B2A5B]">#{{ m.sort_order }} {{ m.title }}</b>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <a v-if="m.material_url" :href="m.material_url" target="_blank" rel="noopener" class="rounded-full bg-[#0B2A5B] px-3 py-1 text-xs font-bold text-white">Buka Materi</a>
+                  <a v-if="m.slide_pdf_url" :href="m.slide_pdf_url" target="_blank" rel="noopener" class="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-bold text-slate-700">📄 Slide PDF</a>
+                </div>
+              </div>
+              <p v-if="m.assignment_prompt" class="rounded-xl bg-amber-100/70 p-3 text-xs text-amber-950"><b>Misi Proyekmu:</b> {{ m.assignment_prompt }}</p>
+              <div v-if="m.submission" class="rounded-xl bg-white p-3 text-xs shadow-2xs">
+                <p v-if="m.submission.score !== null && m.submission.score !== undefined" class="font-extrabold text-emerald-700">🏆 Nilai Kamu: {{ m.submission.score }}/100 — {{ m.submission.trainer_feedback }}</p>
+                <p v-else class="font-bold text-blue-700">🚀 Karyamu sudah terkirim dan sedang diperiksa Kak Trainer!</p>
+                <a v-if="m.submission.attachment_url" :href="m.submission.attachment_url" target="_blank" rel="noopener" class="mt-1 inline-block font-bold text-blue-700 underline">Lihat Lampiran Tugas</a>
               </div>
               <form class="grid grid-cols-1 gap-2 sm:grid-cols-3" @submit.prevent="submitProject(c.enrollment_id, m)">
-                <input v-model="formOf(c.enrollment_id, m.id, m.submission).submission_url" type="url" placeholder="Link proyek (Scratch/GitHub)..." class="min-h-[40px] rounded-xl border border-slate-300 px-3 text-xs" />
-                <input type="file" accept=".pdf,image/jpeg,image/png" class="min-h-[40px] rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-xs" @change="formOf(c.enrollment_id, m.id, m.submission).attachment = $event.target.files?.[0] || null" />
-                <button type="submit" :disabled="busyKey === (c.enrollment_id + ':' + m.id)" class="min-h-[40px] rounded-xl bg-blue-700 px-4 text-xs font-bold text-white disabled:opacity-60">Kumpulkan</button>
+                <input v-model="formOf(c.enrollment_id, m.id, m.submission).submission_url" type="url" placeholder="Tempel link proyekmu (Scratch/GitHub)..." class="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-xs" />
+                <input type="file" accept=".pdf,image/jpeg,image/png" class="min-h-[42px] rounded-xl border border-stone-300 bg-white px-2 py-2 text-xs" @change="formOf(c.enrollment_id, m.id, m.submission).attachment = $event.target.files?.[0] || null" />
+                <button type="submit" :disabled="busyKey === (c.enrollment_id + ':' + m.id)" class="min-h-[42px] rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#0B2A5B] px-4 text-xs font-extrabold text-white shadow disabled:opacity-60">Kumpulkan Karyaku!</button>
               </form>
             </div>
           </div>
         </section>
-        <section v-if="tab === 'projects'" class="grid gap-3 sm:grid-cols-2">
-          <p v-if="!data.projects.length" class="rounded-2xl bg-white p-6 text-center text-sm text-slate-500 sm:col-span-2">Belum ada karya tercatat.</p>
-          <div v-for="p in data.projects" :key="p.id" class="rounded-2xl bg-white p-4 shadow-xs">
-            <b class="text-[#0B2A5B]">{{ p.project_title }}</b>
-            <a v-if="p.project_url" :href="p.project_url" target="_blank" rel="noopener" class="mt-2 block text-xs font-bold text-blue-700 underline">Buka Demo Proyek →</a>
-          </div>
+
+        <!-- Tab Galeri Karyaku -->
+        <section v-if="tab === 'projects'" class="grid gap-4 sm:grid-cols-2">
+          <p v-if="!data.projects.length" class="rounded-3xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500 sm:col-span-2">Belum ada karya tercatat. Selesaikan proyek pertamamu di kelas ya! 🎨</p>
+          <article v-for="p in data.projects" :key="p.id" class="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-xs">
+            <img v-if="p.attachment_url" :src="p.attachment_url" :alt="p.project_title" class="h-36 w-full object-cover" />
+            <div class="p-4">
+              <span v-if="p.category" class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-900">{{ p.category }}</span>
+              <b class="mt-1.5 block text-base text-[#0B2A5B]">{{ p.project_title }}</b>
+              <a v-if="p.project_url" :href="p.project_url" target="_blank" rel="noopener" class="mt-2 inline-block text-xs font-extrabold text-blue-700 hover:underline">Buka Demo Proyek →</a>
+            </div>
+          </article>
         </section>
       </template>
     </main>

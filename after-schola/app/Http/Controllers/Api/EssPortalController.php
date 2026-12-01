@@ -70,6 +70,13 @@ class EssPortalController extends Controller
             ->get();
 
         $leaveTypes = LeaveType::where('is_active', true)->orderBy('name')->get();
+        if ($leaveTypes->isEmpty()) {
+            LeaveType::firstOrCreate(['code' => 'ANNUAL'], ['name' => 'Cuti Tahunan', 'default_annual_quota' => 12, 'is_paid' => true, 'requires_attachment' => false, 'is_active' => true]);
+            LeaveType::firstOrCreate(['code' => 'SICK'], ['name' => 'Izin Sakit', 'default_annual_quota' => 0, 'is_paid' => true, 'requires_attachment' => true, 'is_active' => true]);
+            LeaveType::firstOrCreate(['code' => 'UNPAID'], ['name' => 'Cuti Tanpa Bayar', 'default_annual_quota' => 0, 'is_paid' => false, 'requires_attachment' => false, 'is_active' => true]);
+            LeaveType::firstOrCreate(['code' => 'MATERNITY'], ['name' => 'Cuti Melahirkan / Keluarga Inti', 'default_annual_quota' => 90, 'is_paid' => true, 'requires_attachment' => true, 'is_active' => true]);
+            $leaveTypes = LeaveType::where('is_active', true)->orderBy('name')->get();
+        }
         $existingBalances = LeaveBalance::where('employee_profile_id', $employee->id)
             ->where('year', $year)
             ->with('leaveType')

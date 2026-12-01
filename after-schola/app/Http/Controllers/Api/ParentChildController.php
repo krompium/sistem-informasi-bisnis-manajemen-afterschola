@@ -22,6 +22,7 @@ class ParentChildController extends Controller
     private const WITH = [
         'program:id,name,price', 'branch:id,name', 'trialSlot:id,starts_at',
         'trialEvaluation.level', 'trialEvaluation.decision.registration.activeInvoice', 'trialEvaluation.decision.registration.student.enrollments',
+        'latestRegistration.activeInvoice', 'latestRegistration.student.enrollments',
     ];
 
     public function __construct(private EnrollmentFlow $flow) {}

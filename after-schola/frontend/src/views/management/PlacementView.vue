@@ -37,9 +37,10 @@ async function load() {
 async function loadOptions() {
   try {
     const { data } = await api.get('/class-groups/options')
-    Object.assign(options, data.data)
-  } catch (err) {
-    // non-fatal: daftar tetap bisa dipakai tanpa filter
+    Object.assign(options, data.data || {})
+  } catch { /* fallback below */ }
+  if (!options.programs.length) {
+    api.get('/programs').then((res) => (options.programs = unwrap(res.data))).catch(() => {})
   }
 }
 
@@ -213,7 +214,10 @@ onMounted(() => {
       <div v-for="c in candidates" :key="c.id" class="flex flex-col gap-space-sm border-b border-surface-container px-space-md py-space-sm last:border-0 sm:flex-row sm:items-center">
         <div class="flex flex-col gap-1">
           <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ c.student_name }}</span>
-          <span class="font-body-sm text-body-sm text-on-surface-variant">{{ c.parent_name }} • {{ c.program.name }} • {{ c.branch?.name ?? 'Cabang belum ditetapkan' }}</span>
+          <div class="flex flex-wrap items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant">
+            <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-800">{{ c.program?.name || 'Program belum dipilih' }}</span>
+            <span>{{ c.parent_name }} • {{ c.branch?.name ?? 'Cabang belum ditetapkan' }}</span>
+          </div>
         </div>
         <div class="flex items-center gap-space-sm sm:ml-auto">
           <span class="rounded-full bg-surface-container px-2 py-0.5 font-label-sm text-label-sm font-semibold text-on-surface-variant">
@@ -243,9 +247,12 @@ onMounted(() => {
         <div v-for="enr in activeEnrollments" :key="enr.id" class="flex flex-col gap-space-sm border-b border-surface-container px-space-md py-space-sm last:border-0 sm:flex-row sm:items-center">
           <div class="flex flex-col gap-0.5">
             <span class="font-label-lg text-label-lg font-semibold text-on-surface">{{ enr.student.name }}</span>
-            <span class="font-body-sm text-body-sm text-on-surface-variant">
-              Kelas saat ini: <b>{{ enr.class_group.name }}</b>
-              <template v-if="classMap.get(enr.class_group.id)"> • {{ classMap.get(enr.class_group.id).level.name }}</template>
+            <span class="flex flex-wrap items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant">
+              <span v-if="classMap.get(enr.class_group.id)?.program?.name" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-800">
+                {{ classMap.get(enr.class_group.id).program.name }}
+              </span>
+              <span>Kelas saat ini: <b>{{ enr.class_group.name }}</b></span>
+              <template v-if="classMap.get(enr.class_group.id)"> • {{ classMap.get(enr.class_group.id).level?.name }} • {{ classMap.get(enr.class_group.id).branch?.name }}</template>
             </span>
           </div>
           <button

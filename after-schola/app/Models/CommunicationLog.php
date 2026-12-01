@@ -37,6 +37,6 @@ class CommunicationLog extends Model
             return $query;
         }
 
-        return $query->whereIn('communication_logs.branch_id', $user->accessibleBranchIds());
+        return $query->where(fn (Builder $q) => $q->whereNull('communication_logs.branch_id')->orWhereIn('communication_logs.branch_id', $user->accessibleBranchIds()));
     }
 }

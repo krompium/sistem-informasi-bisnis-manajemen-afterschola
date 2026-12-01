@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Voucher;
 use App\Support\AuditLogger;
+use App\Support\CodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -36,7 +37,7 @@ class VoucherController extends Controller
         $data = $request->validate([
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
             'program_id' => ['nullable', 'integer', Rule::exists('programs', 'id')],
-            'code' => ['required', 'string', 'max:40', Rule::unique('vouchers', 'code')],
+            'code' => ['nullable', 'string', 'max:40', Rule::unique('vouchers', 'code')],
             'name' => ['required', 'string', 'max:150'],
             'discount_type' => ['required', Rule::in(Voucher::DISCOUNT_TYPES)],
             'discount_value' => ['required', 'numeric', 'min:1', 'max:99999999'],
@@ -66,7 +67,7 @@ class VoucherController extends Controller
         $voucher = Voucher::create([
             ...$data,
             'branch_id' => $branchId,
-            'code' => Str::upper(trim($data['code'])),
+            'code' => ! empty($data['code']) ? Str::upper(trim($data['code'])) : CodeGenerator::voucher($data['name']),
             'created_by' => $actor->id,
         ]);
 

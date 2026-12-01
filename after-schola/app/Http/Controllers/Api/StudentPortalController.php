@@ -108,10 +108,10 @@ class StudentPortalController extends Controller
 
         $groupIds = $enrollments->pluck('class_group_id')->all();
         $upcoming = ClassSession::whereIn('class_group_id', $groupIds)
-            ->whereDate('date', '>=', $today)
+            ->whereDate('date', '>=', now(config('app.display_timezone'))->subDays(7)->toDateString())
             ->with(['classGroup:id,name', 'trainer:id,name', 'branchRoom:id,name'])
             ->orderBy('date')->orderBy('start_time')
-            ->limit(20)
+            ->limit(25)
             ->get()
             ->map(fn (ClassSession $s) => [
                 'id' => $s->id,
@@ -139,7 +139,11 @@ class StudentPortalController extends Controller
                 return [
                     'id' => $m->id, 'sort_order' => $m->sort_order, 'title' => $m->title,
                     'summary' => $m->summary, 'tools_used' => $m->tools_used,
-                    'material_url' => $m->material_url, 'assignment_prompt' => $m->assignment_prompt,
+                    'material_url' => $m->material_url,
+                    'video_url' => $m->video_url,
+                    'slide_pdf_url' => $m->slide_pdf_path ? Storage::disk('public')->url($m->slide_pdf_path) : null,
+                    'starter_file_url' => $m->starter_file_path ? Storage::disk('public')->url($m->starter_file_path) : null,
+                    'assignment_prompt' => $m->assignment_prompt,
                     'submission' => $sub ? [
                         'id' => $sub->id, 'submission_url' => $sub->submission_url,
                         'attachment_url' => $sub->attachmentUrl(), 'status' => $sub->status,
@@ -155,11 +159,24 @@ class StudentPortalController extends Controller
         })->values();
 
         $presentCount = StudentAttendance::where('student_id', $student->id)->where('is_present', true)->count();
-        $projects = ProgressNote::where('student_id', $student->id)->whereNotNull('project_title')->latest('id')->limit(12)->get()
+        $noteProjects = ProgressNote::where('student_id', $student->id)->whereNotNull('project_title')->latest('id')->limit(12)->get()
             ->map(fn (ProgressNote $n) => [
-                'id' => $n->id, 'project_title' => $n->project_title, 'project_url' => $n->project_url,
-                'category' => $n->portfolio_category, 'attachment_url' => $n->attachment_path ? Storage::disk('public')->url($n->attachment_path) : null,
-            ])->values();
+                'id' => 'note-'.$n->id, 'project_title' => $n->project_title, 'project_url' => $n->project_url,
+                'category' => $n->portfolio_category ?: 'karya', 'attachment_url' => $n->attachment_path ? Storage::disk('public')->url($n->attachment_path) : null,
+            ]);
+        $lmsProjects = ModuleSubmission::where('student_id', $student->id)
+            ->with('module:id,title')
+            ->latest('id')
+            ->limit(12)
+            ->get()
+            ->map(fn (ModuleSubmission $s) => [
+                'id' => 'lms-'.$s->id,
+                'project_title' => $s->module?->title ? 'Tugas: '.$s->module->title : 'Proyek LMS',
+                'project_url' => $s->submission_url,
+                'category' => 'tugas_lms',
+                'attachment_url' => $s->attachmentUrl(),
+            ]);
+        $projects = $noteProjects->concat($lmsProjects)->values();
 
         return response()->json([
             'data' => [

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ClassGroup;
 use App\Models\Enrollment;
 use App\Models\LearningModule;
 use App\Models\ModuleSubmission;
 use App\Models\Program;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -14,16 +16,22 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** LMS Learning Modules per Program Level: management curriculum CRUD, parent portal learning/submission, trainer grading. */
+/** LMS Learning Modules & Assignments: Management manages all; Trainers manage modules for their assigned class levels. */
 class LmsModuleController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $actor = $request->user();
+        $allowedLevelIds = $this->allowedLevelIdsFor($actor);
+
         $query = LearningModule::with(['programLevel.program:id,name,jenjang'])
             ->orderBy('program_level_id')
             ->orderBy('sort_order')
             ->orderBy('id');
 
+        if ($allowedLevelIds !== null) {
+            $query->whereIn('program_level_id', $allowedLevelIds);
+        }
         if ($request->filled('program_level_id')) {
             $query->where('program_level_id', $request->integer('program_level_id'));
         }
@@ -32,10 +40,20 @@ class LmsModuleController extends Controller
             $query->whereHas('programLevel', fn ($l) => $l->where('program_id', $pid));
         }
 
-        $programs = Program::where('is_active', true)
-            ->with(['levels' => fn ($q) => $q->orderBy('sort_order')])
-            ->orderBy('name')
-            ->get(['id', 'name', 'jenjang']);
+        $programsQuery = Program::where('is_active', true)
+            ->with(['levels' => function ($q) use ($allowedLevelIds) {
+                if ($allowedLevelIds !== null) {
+                    $q->whereIn('id', $allowedLevelIds);
+                }
+                $q->orderBy('sort_order');
+            }])
+            ->orderBy('name');
+
+        if ($allowedLevelIds !== null) {
+            $programsQuery->whereHas('levels', fn ($q) => $q->whereIn('id', $allowedLevelIds));
+        }
+
+        $programs = $programsQuery->get(['id', 'name', 'jenjang']);
 
         return response()->json([
             'data' => $query->get()->map(fn (LearningModule $m) => $this->serializeModule($m))->values(),
@@ -45,6 +63,7 @@ class LmsModuleController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $actor = $request->user();
         $data = $request->validate([
             'program_level_id' => ['required', 'integer', Rule::exists('program_levels', 'id')],
             'sort_order' => ['sometimes', 'integer', 'min:1', 'max:500'],
@@ -60,6 +79,8 @@ class LmsModuleController extends Controller
             'is_published' => ['sometimes', 'boolean'],
         ]);
 
+        $this->assertCanManageLevel($actor, (int) $data['program_level_id']);
+
         if ($slide = $request->file('slide_pdf')) {
             $data['slide_pdf_path'] = $slide->storeAs('lms-materials', 'slide-'.Str::uuid().'.'.$slide->extension(), 'public');
         }
@@ -68,6 +89,10 @@ class LmsModuleController extends Controller
         }
         unset($data['slide_pdf'], $data['starter_file']);
 
+        if (empty($data['sort_order'])) {
+            $data['sort_order'] = (int) LearningModule::where('program_level_id', $data['program_level_id'])->max('sort_order') + 1;
+        }
+
         $module = LearningModule::create($data);
 
         return response()->json(['data' => $this->serializeModule($module->load('programLevel.program:id,name,jenjang'))], 201);
@@ -75,12 +100,15 @@ class LmsModuleController extends Controller
 
     public function update(Request $request, LearningModule $module): JsonResponse
     {
+        $this->assertCanManageLevel($request->user(), (int) $module->program_level_id);
+
         $data = $request->validate([
             'sort_order' => ['sometimes', 'integer', 'min:1', 'max:500'],
             'title' => ['sometimes', 'required', 'string', 'max:160'],
             'summary' => ['nullable', 'string', 'max:3000'],
             'tools_used' => ['nullable', 'string', 'max:160'],
             'material_url' => ['nullable', 'url', 'max:500'],
+            'video_url' => ['nullable', 'url', 'max:500'],
             'assignment_prompt' => ['nullable', 'string', 'max:3000'],
             'estimated_minutes' => ['sometimes', 'integer', 'min:15', 'max:600'],
             'is_published' => ['sometimes', 'boolean'],
@@ -91,8 +119,9 @@ class LmsModuleController extends Controller
         return response()->json(['data' => $this->serializeModule($module->fresh()->load('programLevel.program:id,name,jenjang'))]);
     }
 
-    public function destroy(LearningModule $module)
+    public function destroy(Request $request, LearningModule $module)
     {
+        $this->assertCanManageLevel($request->user(), (int) $module->program_level_id);
         $module->delete();
 
         return response()->noContent();
@@ -219,7 +248,6 @@ class LmsModuleController extends Controller
         ]], 201);
     }
 
-    /** Trainer & Management queue of student module submissions (scoped by class assignment / branch). */
     public function submissions(Request $request): JsonResponse
     {
         $subs = ModuleSubmission::visibleToStaff($request->user())
@@ -265,6 +293,40 @@ class LmsModuleController extends Controller
         ]);
 
         return response()->json(['data' => $submission->fresh()]);
+    }
+
+    /** Returns null for full access (manage programs), or array of level IDs assigned to the trainer. */
+    private function allowedLevelIdsFor(User $actor): ?array
+    {
+        if ($actor->can('manage programs')) {
+            return null;
+        }
+        if ($actor->hasRole('trainer')) {
+            return ClassGroup::visibleTo($actor)
+                ->pluck('level_id')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+        }
+        if ($actor->can('manage classes')) {
+            return ClassGroup::visibleTo($actor)
+                ->pluck('level_id')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        abort(403, 'Anda tidak berwenang mengelola modul LMS.');
+    }
+
+    private function assertCanManageLevel(User $actor, int $levelId): void
+    {
+        $allowed = $this->allowedLevelIdsFor($actor);
+        if ($allowed !== null && ! in_array($levelId, $allowed, true)) {
+            abort(403, 'Anda hanya dapat membuat atau mengubah tugas LMS untuk level kelas yang Anda ampu.');
+        }
     }
 
     /** @return array<string, mixed> */

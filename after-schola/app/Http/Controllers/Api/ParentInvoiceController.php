@@ -181,6 +181,21 @@ class ParentInvoiceController extends Controller
         return new ParentInvoiceResource($updated);
     }
 
+    /** Direct status sync with Midtrans API (/v2/{order_id}/status) so localhost live checkout settles without webhook/domain. */
+    public function syncCheckout(Request $request, int $invoice, PaymentGatewayTransaction $transaction, MidtransGateway $gateway)
+    {
+        $inv = $this->own($request, $invoice);
+        if ($transaction->invoice_id !== $inv->id) {
+            abort(404);
+        }
+
+        $updated = $gateway->syncTransactionStatus($transaction);
+
+        return (new PaymentGatewayTransactionResource($updated))->additional([
+            'invoice_status' => $inv->fresh()->status,
+        ]);
+    }
+
     public function receipt(Request $request, int $invoice, ReceiptPdf $receipt)
     {
         return $receipt->download($this->own($request, $invoice));

@@ -37,6 +37,6 @@ class ActivityLog extends Model
             return $query;
         }
 
-        return $query->whereIn('activity_logs.branch_id', $user->accessibleBranchIds());
+        return $query->where(fn (Builder $q) => $q->whereNull('activity_logs.branch_id')->orWhereIn('activity_logs.branch_id', $user->accessibleBranchIds()));
     }
 }

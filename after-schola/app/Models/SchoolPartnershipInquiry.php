@@ -42,6 +42,6 @@ class SchoolPartnershipInquiry extends Model
             return $query;
         }
 
-        return $query->whereIn('school_partnership_inquiries.branch_id', $user->accessibleBranchIds());
+        return $query->where(fn (Builder $q) => $q->whereNull('school_partnership_inquiries.branch_id')->orWhereIn('school_partnership_inquiries.branch_id', $user->accessibleBranchIds()));
     }
 }

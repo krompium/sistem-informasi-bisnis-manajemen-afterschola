@@ -298,6 +298,99 @@ class MidtransGateway
         return $updated;
     }
 
+    /**
+     * Pull latest transaction status directly from Midtrans Core API (/v2/{order_id}/status)
+     * and settle the invoice idempotently. Enables 100% live auto-settlement on localhost
+     * without requiring a public domain or Midtrans Notification URL webhook.
+     */
+    public function syncTransactionStatus(PaymentGatewayTransaction $tx): PaymentGatewayTransaction
+    {
+        if ($tx->payment_id !== null || in_array($tx->transaction_status, ['settlement', 'capture'], true)) {
+            return $tx->fresh();
+        }
+        if ($this->mode() === 'mock') {
+            return $tx->fresh();
+        }
+
+        $serverKey = trim((string) config('services.midtrans.server_key', ''));
+        if ($serverKey === '') {
+            throw ValidationException::withMessages(['gateway' => ['MIDTRANS_SERVER_KEY belum dikonfigurasi pada server.']]);
+        }
+
+        $isProd = $this->mode() === 'production' || (bool) config('services.midtrans.is_production', false);
+        $baseApi = $isProd ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
+        $res = Http::withBasicAuth($serverKey, '')
+            ->acceptJson()
+            ->timeout(15)
+            ->get($baseApi.'/v2/'.urlencode($tx->order_id).'/status');
+
+        if ($res->failed()) {
+            return $tx->fresh();
+        }
+
+        $statusCode = (string) ($res->json('status_code') ?? '');
+        if ($statusCode === '404' || ! $res->json('transaction_status')) {
+            return $tx->fresh();
+        }
+
+        $txStatus = (string) $res->json('transaction_status');
+        $fraudStatus = $res->json('fraud_status') ? (string) $res->json('fraud_status') : null;
+        $paymentType = $res->json('payment_type') ? (string) $res->json('payment_type') : $tx->payment_type;
+        $extTxId = $res->json('transaction_id') ? (string) $res->json('transaction_id') : $tx->external_transaction_id;
+
+        $becameSettled = false;
+
+        $updated = DB::transaction(function () use ($tx, $txStatus, $fraudStatus, $statusCode, $paymentType, $extTxId, &$becameSettled) {
+            $lockedTx = PaymentGatewayTransaction::lockForUpdate()->findOrFail($tx->id);
+            $lockedInvoice = Invoice::lockForUpdate()->with('registration.lead.parent')->findOrFail($lockedTx->invoice_id);
+
+            $isSettled = $txStatus === 'settlement' || ($txStatus === 'capture' && ($fraudStatus === null || $fraudStatus === 'accept'));
+            $method = 'midtrans_'.($paymentType ?: ($lockedTx->payment_type ?: 'online'));
+
+            $lockedTx->update([
+                'transaction_status' => $txStatus,
+                'fraud_status' => $fraudStatus,
+                'status_code' => $statusCode,
+                'payment_type' => $paymentType ?: $lockedTx->payment_type,
+                'external_transaction_id' => $extTxId ?: $lockedTx->external_transaction_id,
+            ]);
+
+            if ($isSettled && $lockedTx->payment_id === null && $lockedInvoice->status !== 'void') {
+                $paidAmount = (float) $lockedTx->gross_amount;
+                $payment = Payment::create([
+                    'invoice_id' => $lockedInvoice->id,
+                    'amount' => $paidAmount,
+                    'method' => mb_substr($method, 0, 40),
+                    'paid_date' => now(config('app.display_timezone'))->toDateString(),
+                    'proof_path' => null,
+                    'status' => 'confirmed',
+                    'recorded_by' => $lockedTx->created_by,
+                    'confirmed_by' => null,
+                    'confirmed_at' => now(),
+                ]);
+
+                $confirmedSum = (float) $lockedInvoice->payments()->where('status', 'confirmed')->sum('amount');
+                if ($lockedInvoice->status === 'unpaid' && $confirmedSum >= (float) $lockedInvoice->amount) {
+                    $lockedInvoice->update(['status' => 'paid', 'paid_at' => now()]);
+                    $becameSettled = true;
+                }
+
+                $lockedTx->update([
+                    'payment_id' => $payment->id,
+                    'settled_at' => now(),
+                ]);
+            }
+
+            return $lockedTx->fresh();
+        });
+
+        if ($becameSettled) {
+            $this->dispatchSettledNotifications($updated->invoice);
+        }
+
+        return $updated;
+    }
+
     private function dispatchSettledNotifications(Invoice $invoice): void
     {
         $invoice->loadMissing('registration.lead.parent');

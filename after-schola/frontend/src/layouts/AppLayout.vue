@@ -119,17 +119,15 @@ const managementNav = [
 
 const trainerNav = [
   { label: 'Dashboard', icon: 'dashboard', to: '/trainer' },
-  { label: 'Sekolah', icon: 'school', to: '/trainer/sekolah' },
+  { label: 'Sesi Kelas', icon: 'fact_check', to: '/trainer/sesi-kelas' },
   { label: 'Jadwal Saya', icon: 'calendar_month', to: '/trainer/jadwal' },
-  { label: 'Absensi', icon: 'fact_check', to: '/trainer/absensi' },
-  { label: 'Sesi Kelas', icon: 'groups', to: '/trainer/sesi-kelas' },
   { label: 'Rekap Saya', icon: 'summarize', to: '/trainer/rekap' },
-  { label: 'Laporan Ekspo', icon: 'query_stats', to: '/trainer/laporan-ekspo' },
   { label: 'Evaluasi Trial', icon: 'rate_review', to: '/trainer/evaluasi-trial' },
   { label: 'Catatan Progres', icon: 'edit_note', to: '/trainer/catatan-progres' },
-  { label: 'Evaluasi Siswa', icon: 'grading', to: '/trainer/evaluasi-siswa' },
   { label: 'Tugas LMS', icon: 'assignment_turned_in', to: '/trainer/lms-tugas' },
-  { label: 'Portal Karyawan', icon: 'badge', to: '/ess' },
+  { label: 'Evaluasi Siswa', icon: 'grading', to: '/trainer/evaluasi-siswa' },
+  { label: 'Laporan Ekspo', icon: 'query_stats', to: '/trainer/laporan-ekspo' },
+  { label: 'Portal Karyawan (ESS)', icon: 'badge', to: '/ess' },
 ]
 
 const developerNav = [

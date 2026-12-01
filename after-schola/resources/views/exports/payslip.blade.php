@@ -7,7 +7,7 @@
   <style>
     body { font-family: DejaVu Sans, sans-serif; font-size: 10.5px; color: #1e293b; margin: 18px; }
     .header { border-bottom: 2px solid {{ $primary }}; padding-bottom: 10px; margin-bottom: 12px; }
-    .logo { max-height: 36px; max-width: 100px; margin-bottom: 4px; }
+    .logo { height: 38px; width: auto; margin-bottom: 4px; }
     .brand { font-size: 16px; font-weight: bold; color: {{ $primary }}; }
     .sub { font-size: 9.5px; color: #475569; }
     .meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
@@ -21,8 +21,8 @@
     .thp-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.5px; }
     .thp-value { font-size: 15px; font-weight: bold; margin-top: 2px; }
     .sig-tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
-    .sig-img { max-height: 36px; max-width: 100px; display: block; margin: 0 auto 2px; }
-    .stamp-img { max-height: 48px; max-width: 64px; }
+    .sig-img { height: 44px; width: auto; display: block; margin: 0 auto 2px; }
+    .stamp-img { height: 54px; width: auto; }
     .foot { font-size: 8.5px; color: #64748b; }
   </style>
 </head>
@@ -89,11 +89,11 @@
         JKM Rp {{ number_format($item->bpjs_jkm_company, 0, ',', '.') }}.<br />
         {{ $template->footer_note ?? 'Dokumen ini diterbitkan otomatis oleh Sistem Payroll AfterSchola (rahasia).' }}
       </td>
-      <td style="width:12%; text-align:right; vertical-align:bottom;">
-        @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" class="stamp-img" alt="Stempel" />@endif
+      <td style="width:14%; text-align:right; vertical-align:bottom;">
+        @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" height="54" class="stamp-img" alt="Stempel" />@endif
       </td>
-      <td style="width:22%; text-align:center; vertical-align:bottom; font-size:9px;">
-        @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" class="sig-img" alt="TTD HR" />@endif
+      <td style="width:24%; text-align:center; vertical-align:bottom; font-size:9px;">
+        @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" height="44" class="sig-img" alt="TTD HR" />@endif
         <div style="border-top:1px solid #94a3b8; margin:3px 6px;"></div>
         <strong>{{ $template->signatory_1_name ?? 'HR & Payroll Manager' }}</strong><br />{{ $template->signatory_1_role ?? 'Human Resources' }}
       </td>

@@ -42,7 +42,7 @@ class PromoBanner extends Model
             return $query;
         }
 
-        return $query->whereIn('promo_banners.branch_id', $user->accessibleBranchIds());
+        return $query->where(fn (Builder $q) => $q->whereNull('promo_banners.branch_id')->orWhereIn('promo_banners.branch_id', $user->accessibleBranchIds()));
     }
 
     public function scopeCurrentlyActive(Builder $query): Builder

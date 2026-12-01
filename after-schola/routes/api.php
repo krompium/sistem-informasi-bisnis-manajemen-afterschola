@@ -281,6 +281,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::delete('/invoices/{invoice}/voucher', [ParentInvoiceController::class, 'removeVoucher'])->whereNumber('invoice');
         Route::post('/invoices/{invoice}/checkout', [ParentInvoiceController::class, 'checkout'])->whereNumber('invoice');
         Route::post('/invoices/{invoice}/checkout/{transaction}/simulate', [ParentInvoiceController::class, 'simulateCheckout'])->whereNumber('invoice');
+        Route::post('/invoices/{invoice}/checkout/{transaction}/sync', [ParentInvoiceController::class, 'syncCheckout'])->whereNumber('invoice');
         Route::get('/invoices/{invoice}/receipt', [ParentInvoiceController::class, 'receipt'])->whereNumber('invoice');
     });
 
@@ -388,16 +389,16 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
 
     // Patch 17 — LMS Modul & Tugas, Galeri Karya, Kemitraan Sekolah B2B & Blog CMS
     Route::middleware('permission:manage programs')->group(function () {
-        Route::get('/lms/modules', [LmsModuleController::class, 'index']);
-        Route::post('/lms/modules', [LmsModuleController::class, 'store']);
-        Route::put('/lms/modules/{module}', [LmsModuleController::class, 'update']);
-        Route::delete('/lms/modules/{module}', [LmsModuleController::class, 'destroy']);
         Route::get('/articles', [ArticleController::class, 'index']);
         Route::post('/articles', [ArticleController::class, 'store']);
         Route::put('/articles/{article}', [ArticleController::class, 'update']);
         Route::delete('/articles/{article}', [ArticleController::class, 'destroy']);
     });
     Route::middleware('role:trainer|management')->group(function () {
+        Route::get('/lms/modules', [LmsModuleController::class, 'index']);
+        Route::post('/lms/modules', [LmsModuleController::class, 'store']);
+        Route::put('/lms/modules/{module}', [LmsModuleController::class, 'update']);
+        Route::delete('/lms/modules/{module}', [LmsModuleController::class, 'destroy']);
         Route::get('/lms/submissions', [LmsModuleController::class, 'submissions']);
         Route::put('/lms/submissions/{submission}/review', [LmsModuleController::class, 'reviewSubmission']);
     });
@@ -575,6 +576,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
 
         Route::get('/employees', [HrEmployeeController::class, 'index']);
         Route::post('/employees', [HrEmployeeController::class, 'store']);
+        Route::post('/employees/sync-users', [HrEmployeeController::class, 'syncUsers']);
         Route::get('/employees/{employee}', [HrEmployeeController::class, 'show']);
         Route::put('/employees/{employee}', [HrEmployeeController::class, 'update']);
         Route::post('/employees/{employee}/contracts', [HrContractDocumentController::class, 'storeContract']);
