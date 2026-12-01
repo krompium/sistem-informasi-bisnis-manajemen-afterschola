@@ -12,6 +12,7 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "openspout/openspout": "^5.11",
+        "sentry/sentry-laravel": "^4.31",
         "spatie/laravel-permission": "^8.3"
     },
     "require-dev": {
