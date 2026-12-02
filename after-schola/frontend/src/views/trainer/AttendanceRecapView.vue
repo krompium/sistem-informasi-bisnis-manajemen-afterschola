@@ -16,6 +16,19 @@ const exporting = ref(false)
 const recap = ref({ rows: [], summary: null })
 const history = ref([])
 
+function applyPreset(preset) {
+  const today = new Date()
+  if (preset === 'this_month') {
+    filters.from = ymd(new Date(today.getFullYear(), today.getMonth(), 1))
+    filters.to = ymd(new Date(today.getFullYear(), today.getMonth() + 1, 0))
+  } else if (preset === 'last_month') {
+    filters.from = ymd(new Date(today.getFullYear(), today.getMonth() - 1, 1))
+    filters.to = ymd(new Date(today.getFullYear(), today.getMonth(), 0))
+  } else {
+    filters.from = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30))
+    filters.to = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14))
+  }
+}
 const periodValid = computed(() => !!filters.from && !!filters.to && filters.from <= filters.to)
 const statusLabel = { hadir: 'Hadir', terlambat: 'Terlambat', tidak_hadir: 'Tidak hadir', belum_check_in: 'Belum check-in' }
 const statusCls = {
@@ -78,6 +91,12 @@ onMounted(load)
     <div class="mb-space-md grid grid-cols-2 gap-space-xs">
       <button :class="['min-h-[44px] rounded-xl font-label-lg text-label-lg', tab === 'recap' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="tab = 'recap'">Kehadiran Saya</button>
       <button :class="['min-h-[44px] rounded-xl font-label-lg text-label-lg', tab === 'history' ? 'bg-primary-container text-on-primary' : 'bg-surface-container text-on-surface']" @click="tab = 'history'">Riwayat Kelas</button>
+    </div>
+
+    <div class="mb-space-xs flex flex-wrap gap-1.5">
+      <button type="button" class="min-h-[34px] rounded-full border border-outline-variant bg-white px-3 text-xs font-semibold text-on-surface hover:bg-surface-container-low" @click="applyPreset('this_month')">Bulan Ini</button>
+      <button type="button" class="min-h-[34px] rounded-full border border-outline-variant bg-white px-3 text-xs font-semibold text-on-surface hover:bg-surface-container-low" @click="applyPreset('last_month')">Bulan Lalu</button>
+      <button type="button" class="min-h-[34px] rounded-full border border-outline-variant bg-white px-3 text-xs font-semibold text-on-surface hover:bg-surface-container-low" @click="applyPreset('rolling')">30 Hari + Akan Datang</button>
     </div>
 
     <div class="mb-space-md grid grid-cols-1 gap-space-xs sm:grid-cols-2">

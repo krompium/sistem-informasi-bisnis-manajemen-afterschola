@@ -5,7 +5,10 @@ import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { formatDateShort, unwrap } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
+const manualLeaveCode = ref(false)
 const loading = ref(true)
 const error = ref('')
 const tab = ref('leaves')
@@ -33,7 +36,16 @@ async function load() {
 
 async function saveType() {
   try {
-    await api.post('/hr/leave-types', { ...typeForm, code: typeForm.code.trim().toUpperCase() })
+    const payload = {
+      name: typeForm.name.trim(),
+      default_annual_quota: Number(typeForm.default_annual_quota || 0),
+      is_paid: !!typeForm.is_paid,
+      requires_attachment: !!typeForm.requires_attachment,
+    }
+    if (manualLeaveCode.value && auth.isManagement && typeForm.code.trim()) {
+      payload.code = typeForm.code.trim().toUpperCase()
+    }
+    await api.post('/hr/leave-types', payload)
     Object.assign(typeForm, { code: '', name: '', default_annual_quota: 12 })
     toast.success('Jenis cuti ditambahkan.')
     await load()
@@ -145,11 +157,16 @@ onMounted(load)
     </section>
 
     <section v-if="tab === 'types'" class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <b class="text-sm text-on-surface">Master Jenis Cuti</b>
+        <label v-if="auth.isManagement" class="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-blue-700"><input v-model="manualLeaveCode" type="checkbox" /> <span>Kode Manual (Management)</span></label>
+      </div>
       <form class="grid grid-cols-1 gap-space-xs sm:grid-cols-4" @submit.prevent="saveType">
-        <input v-model="typeForm.code" required placeholder="Kode (ANNUAL)" :class="inputCls" />
-        <input v-model="typeForm.name" required placeholder="Nama Jenis Cuti" :class="inputCls" />
+        <input v-model="typeForm.name" required placeholder="Nama Jenis Cuti" class="sm:col-span-2" :class="inputCls" />
         <input v-model.number="typeForm.default_annual_quota" type="number" min="0" placeholder="Kuota/thn" :class="inputCls" />
         <button type="submit" class="min-h-[44px] rounded-xl bg-primary-container px-space-md py-2 font-label-lg text-on-primary">Tambah</button>
+        <input v-if="manualLeaveCode && auth.isManagement" v-model="typeForm.code" placeholder="Kode manual (kosongkan = LV-01)" class="uppercase sm:col-span-2" :class="inputCls" />
+        <p v-else class="text-[11px] text-emerald-700 sm:col-span-4">✓ Kode jenis cuti dibuat otomatis oleh sistem.</p>
       </form>
       <div v-for="t in leaveTypes" :key="t.id" class="flex items-center justify-between rounded-xl bg-surface-container-low px-space-md py-2 text-sm">
         <span><b>{{ t.name }}</b> ({{ t.code }})</span>

@@ -8,6 +8,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { formatDateShort, formatRupiah, unwrap } from '@/lib/format'
 import TurnstileWidget from '@/components/TurnstileWidget.vue'
+import PhoneInput from '@/components/PhoneInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +22,9 @@ const workMode = ref('')
 const submitting = ref(false)
 const submitted = ref(false)
 const formError = ref('')
+const EDUCATION_LEVELS = ['SMA / SMK', 'D3 (Diploma)', 'S1 (Sarjana)', 'S2 (Magister)', 'S3 (Doktor)']
+const educationDegree = ref('S1 (Sarjana)')
+const educationMajor = ref('')
 const form = reactive({
   applicant_name: '', email: '', phone: '', education: '', experience_years: 0, portfolio_url: '', cover_letter: '', resume: null,
 })
@@ -78,7 +82,8 @@ async function submitApplication() {
     fd.append('applicant_name', form.applicant_name.trim())
     fd.append('email', form.email.trim())
     fd.append('phone', form.phone.trim())
-    if (form.education.trim()) fd.append('education', form.education.trim())
+    const eduComposed = [educationDegree.value, educationMajor.value.trim()].filter(Boolean).join(' — ') || form.education.trim()
+    if (eduComposed) fd.append('education', eduComposed)
     fd.append('experience_years', String(form.experience_years || 0))
     if (form.portfolio_url.trim()) fd.append('portfolio_url', form.portfolio_url.trim())
     if (form.cover_letter.trim()) fd.append('cover_letter', form.cover_letter.trim())
@@ -182,8 +187,13 @@ onMounted(load)
                 <div class="grid gap-3 sm:grid-cols-2">
                   <input v-model="form.applicant_name" required placeholder="Nama Lengkap" :class="inputCls" />
                   <input v-model="form.email" type="email" required placeholder="Email Aktif" :class="inputCls" />
-                  <input v-model="form.phone" required placeholder="No. HP / WhatsApp" :class="inputCls" />
-                  <input v-model="form.education" placeholder="Pendidikan Terakhir (mis. S1 Informatika)" :class="inputCls" />
+                  <PhoneInput v-model="form.phone" required placeholder="No. HP / WhatsApp" />
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <select v-model="educationDegree" aria-label="Jenjang Pendidikan Terakhir" :class="inputCls">
+                      <option v-for="ed in EDUCATION_LEVELS" :key="ed" :value="ed">{{ ed }}</option>
+                    </select>
+                    <input v-model="educationMajor" placeholder="Jurusan (mis. Informatika)" :class="inputCls" />
+                  </div>
                   <input v-model.number="form.experience_years" type="number" min="0" max="60" placeholder="Pengalaman (tahun)" :class="inputCls" />
                   <input v-model="form.portfolio_url" type="url" placeholder="Link Portofolio / LinkedIn / GitHub (opsional)" :class="inputCls" />
                 </div>

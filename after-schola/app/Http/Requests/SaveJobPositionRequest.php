@@ -18,7 +18,7 @@ class SaveJobPositionRequest extends FormRequest
 
         return [
             'department_id' => ['required', 'integer', Rule::exists('departments', 'id')],
-            'code' => ['required', 'string', 'max:20', Rule::unique('job_positions', 'code')->ignore($position?->id)],
+            'code' => ['nullable', 'string', 'max:20', Rule::unique('job_positions', 'code')->ignore($position?->id)],
             'title' => ['required', 'string', 'max:120'],
             'level' => ['nullable', 'string', 'max:40'],
             'is_active' => ['sometimes', 'boolean'],

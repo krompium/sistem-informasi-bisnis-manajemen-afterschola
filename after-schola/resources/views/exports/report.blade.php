@@ -29,10 +29,10 @@
         .pred { text-align: center; width: 28%; font-weight: bold; color: {{ $primary }}; }
         .project-box { border: 1px solid #bfdbfe; background: #eff6ff; padding: 8px 10px; margin-bottom: 10px; }
         .summary { border: 1px solid #cbd5e1; padding: 8px 10px; background: #fff; line-height: 1.5; }
-        .sigs { width: 100%; border-collapse: collapse; margin-top: 16px; }
-        .sigs td { width: 33.3%; text-align: center; vertical-align: bottom; font-size: 9.5px; color: #475569; }
-        .sig-img { height: 44px; width: auto; display: block; margin: 0 auto 2px; }
-        .stamp-img { height: 56px; width: auto; display: block; margin: 0 auto; }
+        .sigs { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 16px; }
+        .sigs td { width: 33.33%; text-align: center; vertical-align: bottom; font-size: 9.5px; color: #475569; padding: 2px 4px; }
+        .sig-img { max-height: 46px; max-width: 130px; width: auto; height: auto; display: block; margin: 0 auto 3px; }
+        .stamp-img { max-height: 58px; max-width: 84px; width: auto; height: auto; display: block; margin: 0 auto; }
         .sig-line { border-top: 1px solid #94a3b8; width: 135px; margin: 4px auto; }
         .foot { margin-top: 12px; font-size: 8.5px; color: #64748b; text-align: center; }
     </style>

@@ -9,7 +9,9 @@ use App\Models\Branch;
 use App\Models\EmployeeProfile;
 use App\Models\StaffAttendance;
 use App\Models\WorkShift;
+use App\Support\CodeGenerator;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -37,7 +39,7 @@ class HrShiftAttendanceController extends Controller
 
         $data = $request->validate([
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
-            'code' => ['required', 'string', 'max:20', Rule::unique('work_shifts', 'code')],
+            'code' => ['nullable', 'string', 'max:20', Rule::unique('work_shifts', 'code')],
             'name' => ['required', 'string', 'max:120'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
@@ -45,6 +47,9 @@ class HrShiftAttendanceController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $data['code'] = ! blank($data['code'] ?? null)
+            ? Str::upper(trim((string) $data['code']))
+            : CodeGenerator::workShift($data['name']);
         $shift = WorkShift::create($data);
 
         return (new WorkShiftResource($shift->load('branch:id,name')))->response()->setStatusCode(201);
@@ -62,7 +67,7 @@ class HrShiftAttendanceController extends Controller
 
         $data = $request->validate([
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
-            'code' => ['required', 'string', 'max:20', Rule::unique('work_shifts', 'code')->ignore($shift->id)],
+            'code' => ['nullable', 'string', 'max:20', Rule::unique('work_shifts', 'code')->ignore($shift->id)],
             'name' => ['required', 'string', 'max:120'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
@@ -70,6 +75,11 @@ class HrShiftAttendanceController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        if (blank($data['code'] ?? null) || ! $request->user()->hasRole('management')) {
+            $data['code'] = $shift->code;
+        } else {
+            $data['code'] = Str::upper(trim((string) $data['code']));
+        }
         $shift->update($data);
 
         return new WorkShiftResource($shift->fresh()->load('branch:id,name'));

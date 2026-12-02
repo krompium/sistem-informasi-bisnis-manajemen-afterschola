@@ -54,9 +54,11 @@ import TrialEvaluationsView from '@/views/TrialEvaluationsView.vue'
 import ProgressNotesView from '@/views/ProgressNotesView.vue'
 import EvaluationsView from '@/views/EvaluationsView.vue'
 import TrialRegistrationView from '@/views/public/TrialRegistrationView.vue'
+import DirectEnrollmentWizardView from '@/views/public/DirectEnrollmentWizardView.vue'
 import ResetPasswordView from '@/views/public/ResetPasswordView.vue'
 import ForgotPasswordView from '@/views/public/ForgotPasswordView.vue'
 import RegisterView from '@/views/public/RegisterView.vue'
+import CompleteProfileView from '@/views/public/CompleteProfileView.vue'
 import CertificateVerifyView from '@/views/public/CertificateVerifyView.vue'
 import PublicWaitlistView from '@/views/public/PublicWaitlistView.vue'
 import PrivacyPolicyView from '@/views/public/PrivacyPolicyView.vue'
@@ -129,6 +131,11 @@ const routes = [
     path: '/daftar-trial',
     name: 'public.trial-registration',
     component: TrialRegistrationView,
+  },
+  {
+    path: '/daftar-program',
+    name: 'public.direct-enrollment',
+    component: DirectEnrollmentWizardView,
   },
   { path: '/program', name: 'public.programs', component: PublicProgramsView },
   { path: '/program/:id', name: 'public.program-detail', component: PublicProgramDetailView },
@@ -327,6 +334,7 @@ const routes = [
 	  { path: 'management/proyek/:id/gantt', name: 'management.project.gantt', component: ProjectGanttView },
     ],
   },
+  { path: '/lengkapi-profil', name: 'auth.complete-profile', component: CompleteProfileView, meta: { requiresAuth: true } },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
@@ -337,6 +345,16 @@ const router = createRouter({
 
 export function resolveAccessRedirect(to, auth) {
   if (!auth.isAuthenticated || !auth.user) return true
+
+  if (auth.needsProfileCompletion) {
+    if (to.name === 'auth.complete-profile') return true
+    return {
+      name: 'auth.complete-profile',
+      query: to.fullPath && to.fullPath !== '/lengkapi-profil' ? { redirect: to.fullPath } : undefined,
+    }
+  }
+
+  if (to.name === 'auth.complete-profile') return auth.homeRoute
 
   if (to.path.startsWith('/management') && !auth.canAccessManagement) return auth.homeRoute
   if (to.path.startsWith('/trainer') && !auth.isTrainer) return auth.homeRoute

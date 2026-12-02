@@ -12,6 +12,7 @@ use App\Models\EmploymentContract;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Support\CodeGenerator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -45,7 +46,7 @@ class HrContractDocumentController extends Controller
             }
 
             return $employee->contracts()->create([
-                'contract_number' => $data['contract_number'],
+                'contract_number' => ! blank($data['contract_number'] ?? null) ? Str::upper(trim((string) $data['contract_number'])) : CodeGenerator::contract($data['contract_type'], $employee->branch_id),
                 'contract_type' => $data['contract_type'],
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'] ?? null,
@@ -80,8 +81,12 @@ class HrContractDocumentController extends Controller
                     ->update(['status' => 'expired']);
             }
 
+            $contractNumber = (! blank($data['contract_number'] ?? null) && $request->user()->hasRole('management'))
+                ? Str::upper(trim((string) $data['contract_number']))
+                : $contract->contract_number;
+
             $contract->update([
-                'contract_number' => $data['contract_number'],
+                'contract_number' => $contractNumber,
                 'contract_type' => $data['contract_type'],
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'] ?? null,

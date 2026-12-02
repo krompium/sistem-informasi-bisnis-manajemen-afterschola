@@ -38,6 +38,7 @@ const CHANNELS = [
 const STATUS = {
   unpaid: { label: 'Belum dibayar', cls: 'bg-error-container text-on-error-container' },
   paid: { label: 'Lunas', cls: 'bg-primary-fixed text-primary' },
+  refunded: { label: 'Dikembalikan (Refund)', cls: 'bg-purple-100 text-purple-800' },
   void: { label: 'Dibatalkan', cls: 'bg-surface-container text-on-surface-variant' },
 }
 const PAYMENT = {
@@ -325,6 +326,7 @@ onMounted(load)
             <div>
               <b class="font-headline-md text-headline-md text-on-surface">{{ formatRupiah(inv.amount) }}</b>
               <span v-if="inv.discount_amount > 0" class="ml-2 text-xs font-semibold text-emerald-700">(Hemat {{ formatRupiah(inv.discount_amount) }} • {{ inv.voucher_code }})</span>
+              <span v-if="inv.refunded_amount > 0" class="ml-2 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-800">Refund: {{ formatRupiah(inv.refunded_amount) }}</span>
             </div>
             <span v-if="inv.status === 'unpaid'" :class="['font-body-sm text-body-sm', inv.is_overdue ? 'font-semibold text-error' : 'text-on-surface-variant']">
               Jatuh tempo {{ formatDateShort(inv.due_date) }}<template v-if="inv.is_overdue"> • terlambat {{ inv.days_overdue }} hari</template>
@@ -334,6 +336,10 @@ onMounted(load)
           <p v-if="latestPayment(inv)" class="rounded-xl bg-surface-container-low px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
             {{ PAYMENT[latestPayment(inv).status] }}
             <span v-if="latestPayment(inv).status === 'rejected' && latestPayment(inv).reject_reason"> — {{ latestPayment(inv).reject_reason }}</span>
+          </p>
+
+          <p v-if="inv.status === 'refunded' || inv.refunded_amount > 0" class="rounded-xl border border-purple-200 bg-purple-50 px-space-md py-space-sm text-xs text-purple-900">
+            Pengembalian dana sebesar <b>{{ formatRupiah(inv.refunded_amount || inv.amount) }}</b> telah diproses oleh Tim Keuangan After Schola.
           </p>
 
           <div v-if="inv.can_pay" class="flex flex-col gap-space-sm border-t border-surface-container pt-space-sm">

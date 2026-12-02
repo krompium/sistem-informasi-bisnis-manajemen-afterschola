@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveJobPositionRequest;
 use App\Http\Resources\JobPositionResource;
 use App\Models\JobPosition;
+use App\Support\CodeGenerator;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class HrJobPositionController extends Controller
@@ -23,14 +25,26 @@ class HrJobPositionController extends Controller
 
     public function store(SaveJobPositionRequest $request)
     {
-        $position = JobPosition::create($request->validated());
+        $data = $request->validated();
+        $data['code'] = ! blank($data['code'] ?? null)
+            ? Str::upper(trim((string) $data['code']))
+            : CodeGenerator::jobPosition($data['title']);
+
+        $position = JobPosition::create($data);
 
         return (new JobPositionResource($position->load('department:id,code,name')->loadCount('employees')))->response()->setStatusCode(201);
     }
 
     public function update(SaveJobPositionRequest $request, JobPosition $position)
     {
-        $position->update($request->validated());
+        $data = $request->validated();
+        if (blank($data['code'] ?? null) || ! $request->user()->hasRole('management')) {
+            $data['code'] = $position->code;
+        } else {
+            $data['code'] = Str::upper(trim((string) $data['code']));
+        }
+
+        $position->update($data);
 
         return new JobPositionResource($position->load('department:id,code,name')->loadCount('employees'));
     }

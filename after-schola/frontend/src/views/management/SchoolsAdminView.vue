@@ -4,6 +4,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { initials, unwrap } from '@/lib/format'
+import { confirmDialog, toast } from '@/lib/feedback'
+import PhoneInput from '@/components/PhoneInput.vue'
 
 const loading = ref(true)
 const schools = ref([])
@@ -49,6 +51,11 @@ const editStudentForm = reactive({ classroom_id: '', name: '', origin_class: '',
 const studentRowBusyId = ref(null)
 
 const selectedSchool = computed(() => schools.value.find((s) => s.id === selectedSchoolId.value))
+const activeClassrooms = computed(() => (selectedSchool.value?.classrooms ?? []).filter((c) => c.is_active !== false))
+const availableCatalog = computed(() => {
+  const existing = new Set((selectedSchool.value?.classrooms ?? []).map((c) => String(c.name || '').toLowerCase()))
+  return (subjectCatalog.value ?? []).filter((name) => !existing.has(String(name || '').toLowerCase()))
+})
 
 // Murid dikelompokkan per level (classroom).
 const studentsByLevel = computed(() => {
@@ -156,13 +163,14 @@ async function submitEditSchool() {
 
 async function deleteSchool() {
   if (!selectedSchool.value) return
-  if (!window.confirm(`Hapus sekolah "${selectedSchool.value.name}"? Cuma bisa kalau belum ada mata pelajaran/murid.`)) return
+  if (!(await confirmDialog('Hapus sekolah "' + selectedSchool.value.name + '"? Hanya bisa bila belum ada mata pelajaran/murid.', { title: 'Hapus Sekolah', confirmText: 'Hapus', danger: true }))) return
   try {
-    await api.delete(`/schools/${selectedSchoolId.value}`)
+    await api.delete('/schools/' + selectedSchoolId.value)
     selectedSchoolId.value = null
+    toast.success('Sekolah dihapus.')
     await loadSchools()
   } catch (err) {
-    window.alert(err?.response?.data?.message || 'Gagal menghapus sekolah.')
+    toast.error(err?.response?.data?.message || 'Gagal menghapus sekolah.')
   }
 }
 
@@ -260,7 +268,7 @@ async function toggleActive(classroom) {
 }
 
 async function deleteSubject(classroom) {
-  if (!window.confirm(`Hapus permanen "${classroom.name}"? Cuma bisa kalau belum ada murid/pertemuan yang pakai.`)) return
+  if (!(await confirmDialog('Hapus permanen "' + classroom.name + '"? Hanya bisa bila belum dipakai murid/pertemuan.', { title: 'Hapus Mata Pelajaran', confirmText: 'Hapus', danger: true }))) return
   rowBusyId.value = classroom.id
   manageError.value = ''
   try {
@@ -356,14 +364,15 @@ async function submitEditStudent() {
 }
 
 async function deleteStudent(student) {
-  if (!window.confirm(`Hapus murid "${student.name}"? Cuma bisa kalau belum ada riwayat absensi.`)) return
+  if (!(await confirmDialog('Hapus murid "' + student.name + '"? Hanya bisa bila belum ada riwayat absensi.', { title: 'Hapus Murid', confirmText: 'Hapus', danger: true }))) return
   studentRowBusyId.value = student.id
   try {
-    await api.delete(`/students/${student.id}`)
+    await api.delete('/students/' + student.id)
+    toast.success('Murid dihapus.')
     await selectSchool(selectedSchoolId.value)
   } catch (err) {
     const res = err?.response
-    window.alert(res?.data?.message || 'Gagal menghapus murid.')
+    toast.error(res?.data?.message || 'Gagal menghapus murid.')
   } finally {
     studentRowBusyId.value = null
   }
@@ -480,15 +489,6 @@ onMounted(loadSchools)
                 <span>Tambah Murid</span>
               </button>
               </div>
-              </div>
-              
-          <div class="mb-space-md flex flex-col gap-space-2xs border-b border-surface-container pb-space-md">
-            <h2 class="font-headline-md text-headline-md font-bold text-on-surface">{{ selectedSchool.name }}</h2>
-            <div class="flex flex-wrap items-center gap-x-space-md gap-y-1 font-body-sm text-body-sm text-on-surface-variant">
-              <span v-if="selectedSchool.address" class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-primary">location_on</span>{{ selectedSchool.address }}</span>
-              <span v-if="selectedSchool.pic_name" class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-primary">person</span>PIC: {{ selectedSchool.pic_name }}</span>
-              <span v-if="selectedSchool.pic_phone" class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-primary">call</span>{{ selectedSchool.pic_phone }}</span>
-            </div>
           </div>
 
           <div v-if="loadingStudents" class="space-y-space-sm">
@@ -568,10 +568,10 @@ onMounted(loadSchools)
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama PIC</span>
               <input v-model="form.pic_name" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
             </label>
-            <label class="flex flex-col gap-1">
+            <div class="flex flex-col gap-1">
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">No. HP PIC</span>
-              <input v-model="form.pic_phone" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
+              <PhoneInput v-model="form.pic_phone" />
+            </div>
           </div>
           <div class="flex items-center justify-end gap-space-sm pt-space-xs">
             <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-label-lg text-on-surface hover:bg-surface-container" @click="showCreate = false">Batal</button>
@@ -614,10 +614,10 @@ onMounted(loadSchools)
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nama PIC</span>
               <input v-model="editSchoolForm.pic_name" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
             </label>
-            <label class="flex flex-col gap-1">
+            <div class="flex flex-col gap-1">
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">No. HP PIC</span>
-              <input v-model="editSchoolForm.pic_phone" class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
-            </label>
+              <PhoneInput v-model="editSchoolForm.pic_phone" />
+            </div>
           </div>
           <div class="flex items-center justify-end gap-space-sm pt-space-xs">
             <button type="button" class="rounded-xl px-space-md py-2.5 font-label-lg text-label-lg text-on-surface hover:bg-surface-container" @click="showEditSchool = false">Batal</button>

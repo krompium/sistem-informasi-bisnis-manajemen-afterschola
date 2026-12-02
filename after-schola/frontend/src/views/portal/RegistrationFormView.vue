@@ -6,6 +6,9 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '@/lib/api'
 import { formatRupiah } from '@/lib/format'
 import { errMsg, inputCls, labelCls } from './portalCommon'
+import PhoneInput from '@/components/PhoneInput.vue'
+import SchoolCombobox from '@/components/SchoolCombobox.vue'
+import GradeSelect from '@/components/GradeSelect.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -130,11 +133,11 @@ onMounted(load)
             </div>
             <div class="flex flex-col gap-1 sm:col-span-1">
               <label :class="labelCls" for="reg-school">Asal sekolah</label>
-              <input id="reg-school" v-model="form.origin_school" :class="inputCls" />
+              <SchoolCombobox id="reg-school" v-model="form.origin_school" :education-level="(chosenProgram?.jenjang || '').toLowerCase()" :disabled="!meta.editable" />
             </div>
             <div class="flex flex-col gap-1">
               <label :class="labelCls" for="reg-class">Kelas</label>
-              <input id="reg-class" v-model="form.origin_class" :class="inputCls" />
+              <GradeSelect id="reg-class" v-model="form.origin_class" :education-level="chosenProgram?.jenjang || ''" :disabled="!meta.editable" />
             </div>
           </div>
         </fieldset>
@@ -148,7 +151,7 @@ onMounted(load)
             </div>
             <div class="flex flex-col gap-1">
               <label :class="labelCls" for="reg-phone">Nomor telepon</label>
-              <input id="reg-phone" v-model="form.parent_phone" required inputmode="tel" :class="inputCls" />
+              <PhoneInput id="reg-phone" v-model="form.parent_phone" required :disabled="!meta.editable" />
             </div>
           </div>
           <div class="flex flex-col gap-1">

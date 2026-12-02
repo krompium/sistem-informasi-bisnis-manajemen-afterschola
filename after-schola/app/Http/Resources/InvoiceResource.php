@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Eager load: registration.program (dan payments untuk daftar/detail).
+ * Eager load: registration.program, payments, and refunds when listing or showing invoices.
  */
 class InvoiceResource extends JsonResource
 {
@@ -36,6 +36,14 @@ class InvoiceResource extends JsonResource
             'parent_phone' => $registration?->parent_phone,
             'program_name' => $registration?->program?->name,
             'payments' => PaymentResource::collection($this->whenLoaded('payments')),
+            'refunds' => $this->whenLoaded('refunds', fn () => $this->refunds->map(fn ($rf) => [
+                'id' => $rf->id,
+                'amount' => (float) $rf->amount,
+                'method' => $rf->method,
+                'reference_no' => $rf->reference_no,
+                'reason' => $rf->reason,
+                'refunded_at' => $rf->refunded_at?->toIso8601String(),
+            ])->values()),
         ];
     }
 }

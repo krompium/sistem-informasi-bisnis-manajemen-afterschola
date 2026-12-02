@@ -13,10 +13,11 @@ export const useAuthStore = defineStore('auth', {
     roles: (state) => state.user?.roles ?? [],
     isManagement: (state) => (state.user?.roles ?? []).includes('management'),
     isTrainer: (state) => (state.user?.roles ?? []).includes('trainer'),
-	isDeveloper: (state) => (state.user?.roles ?? []).includes('developer'),
+    isDeveloper: (state) => (state.user?.roles ?? []).includes('developer'),
     isParent: (state) => (state.user?.roles ?? []).includes('parent'),
     isFinance: (state) => (state.user?.roles ?? []).includes('finance'),
     isHr: (state) => (state.user?.roles ?? []).includes('hr'),
+    needsProfileCompletion: (state) => Boolean(state.user?.needs_profile_completion),
     canAccessManagement: (state) => {
       const roles = state.user?.roles ?? []
       return roles.includes('management') || roles.includes('finance')
@@ -27,13 +28,10 @@ export const useAuthStore = defineStore('auth', {
       const hrPerms = ['manage employees', 'manage hr attendance', 'approve leaves', 'manage payroll', 'manage performance', 'manage recruitment']
       return roles.includes('hr') || (roles.includes('management') && hrPerms.some((p) => perms.includes(p)))
     },
-    // Scope 'all' = pusat (lintas cabang); selain itu hanya cabang di user.branches.
     hasAllBranches: (state) => state.user?.branch_scope === 'all',
     permissions: (state) => state.user?.permissions ?? [],
-    // Cek permission tunggal (backend tetap otoritas final).
     can: (state) => (perm) => (state.user?.permissions ?? []).includes(perm),
     firstName: (state) => (state.user?.name ? state.user.name.split(' ')[0] : ''),
-    // Dashboard tujuan sesuai peran. Management diprioritaskan bila punya dua peran.
     homeRoute() {
       if (this.isManagement) return '/management'
       if (this.isFinance) return '/management/invoice'
@@ -53,9 +51,6 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    /**
-     * Login via POST /login (Sanctum). Melempar error validasi (422) ke pemanggil.
-     */
     async login(email, password) {
       this.loading = true
       try {
@@ -72,9 +67,6 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    /**
-     * Ambil profil user aktif (GET /me) — dipakai saat refresh halaman.
-     */
     async registerParent(payload) {
       this.loading = true
       try {
@@ -101,7 +93,6 @@ export const useAuthStore = defineStore('auth', {
 
     async fetchMe() {
       const { data } = await api.get('/me')
-      // /me mengembalikan UserResource langsung -> terbungkus { data: {...} }.
       this.user = data.data ?? data
       return this.user
     },
@@ -112,11 +103,22 @@ export const useAuthStore = defineStore('auth', {
       return this.user
     },
 
+    async completeProfile(payload) {
+      this.loading = true
+      try {
+        const { data } = await api.post('/me/complete-profile', payload)
+        this.user = data.data ?? data
+        return this.user
+      } finally {
+        this.loading = false
+      }
+    },
+
     async logout() {
       try {
         await api.post('/logout')
-      } catch (e) {
-        // Abaikan; token mungkin sudah tidak valid.
+      } catch {
+        // Ignore; token may already be revoked.
       } finally {
         this.setToken(null)
         this.user = null

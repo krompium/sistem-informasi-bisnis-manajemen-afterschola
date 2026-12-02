@@ -62,6 +62,15 @@ const setStudentStatus = (row, st) => {
   row.attendance_status = st
   row.is_present = st === 'hadir'
 }
+const onCheckboxToggle = (row, checked) => {
+  setStudentStatus(row, checked ? 'hadir' : 'alpha')
+}
+const applyAbsenceNotice = (row, notice) => {
+  const mapped = notice.reason_type === 'sakit' ? 'sakit' : 'izin'
+  setStudentStatus(row, mapped)
+  if (!row.note) row.note = notice.reason || ''
+  row.noteOpen = true
+}
 const applyRoster = (rows, statusMap = {}) => {
   roster.value = rows.map((r) => {
     const saved = statusMap[r.student_id]
@@ -184,7 +193,7 @@ async function save() {
   saving.value = true
   try {
     const { data } = await api.put(`/class-sessions/${sessionId}/student-attendances`, {
-      attendances: roster.value.map((r) => ({ student_id: r.student_id, is_present: r.is_present, note: r.note || null })),
+      attendances: roster.value.map((r) => ({ student_id: r.student_id, is_present: r.attendance_status === 'hadir', note: r.note || null })),
     })
     const stRes = await api.put(`/class-sessions/${sessionId}/student-attendance-statuses`, {
       attendances: roster.value.map((r) => ({ student_id: r.student_id, attendance_status: r.attendance_status || (r.is_present ? 'hadir' : 'alpha'), note: r.note || null })),
@@ -325,13 +334,18 @@ onMounted(load)
 
       <div v-else class="overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm">
         <div v-for="r in roster" :key="r.student_id" class="border-b border-surface-container last:border-0">
-          <label :class="['flex min-h-[56px] items-center gap-space-md px-space-md py-space-xs', isLocked ? '' : 'cursor-pointer']">
-            <input v-model="r.is_present" type="checkbox" :disabled="isLocked" class="h-6 w-6 shrink-0" />
-            <div class="flex flex-1 flex-col">
+          <div class="flex flex-wrap min-h-[56px] items-center gap-space-sm px-space-md py-space-xs">
+            <input :checked="r.is_present" type="checkbox" :disabled="isLocked" :aria-label="'Tandai ' + r.name + ' hadir'" class="h-6 w-6 shrink-0 cursor-pointer" @change="onCheckboxToggle(r, $event.target.checked)" />
+            <div class="flex min-w-[140px] flex-1 flex-col">
               <span class="font-body-lg text-body-lg text-on-surface">{{ r.name }}</span>
-              <span v-if="absenceNotices[r.student_id]" class="mt-0.5 inline-flex self-start rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                Izin Ortu ({{ absenceNotices[r.student_id].reason_type }}): {{ absenceNotices[r.student_id].reason }}
-              </span>
+              <div v-if="absenceNotices[r.student_id]" class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                  Izin Ortu ({{ absenceNotices[r.student_id].reason_type }}): {{ absenceNotices[r.student_id].reason }}
+                </span>
+                <button v-if="!isLocked" type="button" class="rounded-full border border-amber-400 bg-white px-2 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-50" @click="applyAbsenceNotice(r, absenceNotices[r.student_id])">
+                  Terapkan
+                </button>
+              </div>
             </div>
             <div class="flex flex-wrap gap-1">
               <button
@@ -355,7 +369,7 @@ onMounted(load)
             >
               <span class="material-symbols-outlined text-[20px]">{{ r.note ? 'sticky_note_2' : 'edit_note' }}</span>
             </button>
-          </label>
+          </div>
           <input
             v-if="r.noteOpen"
             v-model="r.note"

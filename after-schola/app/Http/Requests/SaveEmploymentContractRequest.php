@@ -30,7 +30,7 @@ class SaveEmploymentContractRequest extends FormRequest
         $requiresEndDate = in_array($this->input('contract_type'), ['pkwt', 'mitra_trainer'], true);
 
         return [
-            'contract_number' => ['required', 'string', 'max:60', Rule::unique('employment_contracts', 'contract_number')->ignore($contract?->id)],
+            'contract_number' => ['nullable', 'string', 'max:60', Rule::unique('employment_contracts', 'contract_number')->ignore($contract?->id)],
             'contract_type' => ['required', Rule::in(EmploymentContract::TYPES)],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => [$requiresEndDate ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],

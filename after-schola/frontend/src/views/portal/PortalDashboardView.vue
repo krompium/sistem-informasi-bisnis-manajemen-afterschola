@@ -7,9 +7,10 @@ import { RouterLink, useRouter } from 'vue-router'
 import api from '@/lib/api'
 import { downloadTrialIcs } from '@/lib/calendarIcs'
 import { toast } from '@/lib/feedback'
-import { formatStamp } from '@/lib/format'
+import { formatRupiah, formatStamp } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import JourneyStepper from './JourneyStepper.vue'
+import SchoolCombobox from '@/components/SchoolCombobox.vue'
 import { ACTION_LABELS, actionTo, errMsg, inputCls, labelCls, toneOf } from './portalCommon'
 
 const auth = useAuthStore()
@@ -201,6 +202,16 @@ async function saveStudentPin(s) {
     await load()
   } catch (err) {
     toast.error(errMsg(err, 'Gagal mengatur PIN portal siswa.'))
+  }
+}
+
+async function disableStudentPin(s) {
+  try {
+    await api.put('/parent/students/' + s.id + '/portal-pin', { pin_enabled: false })
+    toast.success('Akses Portal Siswa untuk ' + s.name + ' dinonaktifkan.')
+    await load()
+  } catch (err) {
+    toast.error(errMsg(err, 'Gagal menonaktifkan PIN portal siswa.'))
   }
 }
 
@@ -511,6 +522,14 @@ onMounted(load)
               >
                 {{ s.pin_enabled ? 'Ganti PIN' : 'Aktifkan PIN' }}
               </button>
+              <button
+                v-if="s.pin_enabled"
+                type="button"
+                class="min-h-[38px] rounded-xl border border-red-200 bg-white px-3 text-xs font-bold text-red-700 hover:bg-red-50"
+                @click="disableStudentPin(s)"
+              >
+                Nonaktifkan
+              </button>
             </div>
           </div>
         </div>
@@ -549,9 +568,9 @@ onMounted(load)
           <div class="grid gap-space-sm sm:grid-cols-2">
             <input v-model="directForm.student_name" required placeholder="Nama Anak" :class="inputCls" />
             <select v-model="directForm.education_level" :class="inputCls"><option value="sd">SD</option><option value="smp">SMP</option><option value="sma">SMA</option></select>
-            <input v-model="directForm.origin_school" required placeholder="Asal Sekolah" :class="inputCls" />
+            <SchoolCombobox v-model="directForm.origin_school" :education-level="directForm.education_level" required />
             <select v-model="directForm.branch_id" required :class="inputCls"><option value="" disabled>Pilih Cabang</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
-            <select v-model="directForm.program_id" required :class="inputCls + ' sm:col-span-2'"><option value="" disabled>Pilih Program</option><option v-for="p in programs" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+            <select v-model="directForm.program_id" required :class="inputCls + ' sm:col-span-2'"><option value="" disabled>Pilih Program</option><option v-for="p in programs" :key="p.id" :value="p.id">{{ p.name }}{{ p.price ? ' — ' + formatRupiah(p.price) : '' }}</option></select>
           </div>
           <label class="flex items-start gap-2 text-xs text-stone-700"><input v-model="directForm.consent" type="checkbox" class="mt-0.5" /> Saya menyetujui ketentuan pendaftaran langsung After Schola.</label>
           <p v-if="directError" class="rounded-xl bg-error-container px-3 py-2 text-xs text-on-error-container">{{ directError }}</p>
@@ -587,7 +606,7 @@ onMounted(load)
             </div>
             <div class="flex flex-col gap-1">
               <label :class="labelCls" for="child-school">Asal sekolah</label>
-              <input id="child-school" v-model="form.origin_school" required :class="inputCls" />
+              <SchoolCombobox id="child-school" v-model="form.origin_school" :education-level="form.education_level" required />
             </div>
           </div>
           <div class="grid gap-space-sm sm:grid-cols-2">

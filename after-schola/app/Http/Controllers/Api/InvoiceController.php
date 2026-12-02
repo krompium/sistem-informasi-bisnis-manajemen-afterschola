@@ -6,23 +6,22 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\InvoiceResource;
 use App\Models\Invoice;
 use App\Models\InvoiceRefund;
-use App\Support\ParentNotifier;
-use App\Support\QontakWhatsAppService;
-use Illuminate\Validation\Rule;
 use App\Support\AuditLogger;
 use App\Support\OperationalPolicy;
+use App\Support\ParentNotifier;
+use App\Support\QontakWhatsAppService;
 use App\Support\ReceiptPdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Modul 5 (bagian invoice): daftar, detail, batalkan, kuitansi.
- * Hak akses: permission "manage invoices" (dipasang di routes).
+ * Modul 5 (Invoice): list, detail, void, full/partial refund (Credit Note), and official Receipt PDF.
  */
 class InvoiceController extends Controller
 {
-    private const WITH = ['registration.program', 'payments'];
+    private const WITH = ['registration.program', 'payments', 'refunds'];
 
     public function index(Request $request)
     {
@@ -46,7 +45,11 @@ class InvoiceController extends Controller
 
         return InvoiceResource::collection(
             $query->orderByDesc('issued_at')->orderByDesc('id')->paginate($request->integer('per_page', 25))
-        );
+        )->additional([
+            'meta' => [
+                'allow_partial_refund' => OperationalPolicy::allowPartialRefund(),
+            ],
+        ]);
     }
 
     public function show(Invoice $invoice)
@@ -56,12 +59,9 @@ class InvoiceController extends Controller
         return new InvoiceResource($invoice->load(self::WITH));
     }
 
-    /**
-     * Batalkan invoice; pendaftaran kembali ke antrian verifikasi agar bisa disetujui ulang (invoice baru).
-     */
     public function void(Request $request, Invoice $invoice)
     {
-        $this->authorize('view', $invoice); // sebelum validasi: di luar cabang harus 404, bukan 422
+        $this->authorize('view', $invoice);
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:500'],
         ]);
@@ -91,8 +91,7 @@ class InvoiceController extends Controller
         return new InvoiceResource($invoice->fresh(self::WITH));
     }
 
-    /** Kuitansi PDF (KEU-03): hanya untuk invoice Lunas. */
-    /** Process full or partial refund (Credit Note) on a paid invoice, deducting Net Income. */
+    /** Process full or partial refund (Credit Note) on a paid invoice, respecting OperationalPolicy. */
     public function refund(Request $request, Invoice $invoice, ParentNotifier $notifier, QontakWhatsAppService $whatsapp)
     {
         $this->authorize('view', $invoice);
@@ -110,14 +109,17 @@ class InvoiceController extends Controller
         $refund = DB::transaction(function () use ($invoice, $data, $request) {
             $locked = Invoice::lockForUpdate()->with('registration.lead.parent')->findOrFail($invoice->id);
             $maxRefundable = round((float) $locked->amount - (float) $locked->refunded_amount, 2);
+
             if ((float) $data['amount'] > $maxRefundable + 0.01) {
-                throw ValidationException::withMessages(['amount' => ['Nominal refund melebihi sisa nominal lunas (Rp '.number_format($maxRefundable, 0, ',', '.').').']]);
+                throw ValidationException::withMessages([
+                    'amount' => ['Nominal refund melebihi sisa nominal lunas (Rp '.number_format($maxRefundable, 0, ',', '.').').'],
+                ]);
             }
-            if (! \App\Support\OperationalPolicy::allowPartialRefund() && (float) $data['amount'] < $maxRefundable - 0.01) {
-                throw ValidationException::withMessages(['amount' => ['Kebijakan lembaga hanya mengizinkan pengembalian dana penuh (Rp '.number_format($maxRefundable, 0, ',', '.').').']]);
-            }
-            if (! OperationalPolicy::current()->allow_partial_refund && abs((float) $data['amount'] - $maxRefundable) > 0.01) {
-                throw ValidationException::withMessages(['amount' => ['Kebijakan lembaga mewajibkan pengembalian dana penuh sebesar Rp '.number_format($maxRefundable, 0, ',', '.').'.']]);
+
+            if (! OperationalPolicy::allowPartialRefund() && abs((float) $data['amount'] - $maxRefundable) > 0.01) {
+                throw ValidationException::withMessages([
+                    'amount' => ['Kebijakan lembaga mewajibkan pengembalian dana penuh sebesar Rp '.number_format($maxRefundable, 0, ',', '.').'.'],
+                ]);
             }
 
             $refund = InvoiceRefund::create([

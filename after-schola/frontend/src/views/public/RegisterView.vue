@@ -1,6 +1,5 @@
 <script setup>
 import BrandLogo from '@/components/BrandLogo.vue'
-// Public Parent Account Registration (/daftar) with Google Sign-In & Email/Password fallback.
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -8,6 +7,7 @@ import { toast } from '@/lib/feedback'
 import { useAuthStore } from '@/stores/auth'
 import GoogleSignInButton from '@/components/GoogleSignInButton.vue'
 import TurnstileWidget from '@/components/TurnstileWidget.vue'
+import PhoneInput from '@/components/PhoneInput.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -28,6 +28,11 @@ async function handleRegister() {
 }
 
 function onGoogleSuccess() {
+  if (auth.needsProfileCompletion) {
+    toast.success('Akun Google terhubung! Lengkapi nomor WhatsApp & persetujuan privasi terlebih dahulu.')
+    router.push({ name: 'auth.complete-profile' })
+    return
+  }
   toast.success('Berhasil masuk dengan akun Google!')
   router.push(auth.homeRoute)
 }
@@ -41,7 +46,10 @@ function onGoogleSuccess() {
           <BrandLogo />
           <span>AFTER SCHOLA</span>
         </RouterLink>
-        <RouterLink to="/login" class="rounded-full px-4 py-2 text-sm font-bold text-[#1D4ED8] hover:bg-blue-50">Sudah punya akun? Masuk</RouterLink>
+        <div class="flex items-center gap-2">
+          <RouterLink to="/" class="rounded-full px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">← Beranda</RouterLink>
+          <RouterLink to="/login" class="rounded-full px-4 py-2 text-sm font-bold text-[#1D4ED8] hover:bg-blue-50">Sudah punya akun? Masuk</RouterLink>
+        </div>
       </div>
     </header>
 
@@ -64,7 +72,7 @@ function onGoogleSuccess() {
         <form class="flex flex-col gap-3" @submit.prevent="handleRegister">
           <input v-model="form.name" required placeholder="Nama Lengkap Orang Tua" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
           <input v-model="form.email" type="email" required placeholder="Email (mis. nama@gmail.com)" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
-          <input v-model="form.phone" type="tel" required placeholder="Nomor WhatsApp (08xxxxxxxx)" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
+          <PhoneInput v-model="form.phone" required placeholder="Nomor WhatsApp (812xxxx)" />
           <input v-model="form.password" type="password" required minlength="8" placeholder="Kata Sandi (min. 8 karakter)" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
           <input v-model="form.password_confirmation" type="password" required minlength="8" placeholder="Ulangi Kata Sandi" class="min-h-[46px] rounded-xl border border-slate-300 px-3.5 text-sm" />
           <TurnstileWidget ref="turnstile" v-model="form.cf_turnstile_response" />

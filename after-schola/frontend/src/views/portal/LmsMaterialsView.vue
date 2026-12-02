@@ -1,5 +1,5 @@
 <script setup>
-// Parent Portal LMS (/portal/materi): view child level modules, material links, submit projects & read trainer grades.
+// Parent Portal LMS (/portal/materi): modules, material/video/slide/starter links, project submissions & trainer review.
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -11,6 +11,12 @@ const error = ref('')
 const classes = ref([])
 const submittingKey = ref(null)
 const forms = reactive({})
+
+const SUB_STATUS = {
+  submitted: { label: 'Menunggu Penilaian Trainer', cls: 'bg-blue-50 text-blue-900 border-blue-200' },
+  needs_revision: { label: 'Perlu Revisi — Silakan Perbarui Tugas', cls: 'bg-amber-50 text-amber-950 border-amber-300' },
+  reviewed: { label: 'Sudah Dinilai', cls: 'bg-emerald-50 text-emerald-950 border-emerald-200' },
+}
 
 function getForm(enrollId, modId, existing) {
   const k = enrollId + ':' + modId
@@ -76,16 +82,19 @@ onMounted(load)
       <div v-for="m in c.modules" :key="m.id" class="flex flex-col gap-2 rounded-xl border border-surface-container p-space-md">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <b>#{{ m.sort_order }} {{ m.title }}</b>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
             <span v-if="m.tools_used" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">{{ m.tools_used }}</span>
             <a v-if="m.material_url" :href="m.material_url" target="_blank" rel="noopener" class="rounded-lg bg-[#0B2A5B] px-3 py-1 text-xs font-bold text-white">Buka Materi</a>
+            <a v-if="m.video_url" :href="m.video_url" target="_blank" rel="noopener" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700">Video</a>
+            <a v-if="m.slide_pdf_url" :href="m.slide_pdf_url" target="_blank" rel="noopener" class="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-bold text-slate-700">Slide PDF</a>
+            <a v-if="m.starter_file_url" :href="m.starter_file_url" target="_blank" rel="noopener" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">Starter Kit</a>
           </div>
         </div>
         <p v-if="m.summary" class="text-xs text-on-surface-variant">{{ m.summary }}</p>
         <p v-if="m.assignment_prompt" class="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-950"><b>Tugas Proyek:</b> {{ m.assignment_prompt }}</p>
 
-        <div v-if="m.submission" class="rounded-xl bg-emerald-50/70 p-3 text-xs text-emerald-950">
-          <p><b>Status Tugas:</b> {{ m.submission.status }}<template v-if="m.submission.score !== null"> • Nilai: <b>{{ m.submission.score }}/100</b></template></p>
+        <div v-if="m.submission" :class="['rounded-xl border p-3 text-xs', SUB_STATUS[m.submission.status]?.cls || 'bg-emerald-50 text-emerald-950 border-emerald-200']">
+          <p><b>Status Tugas:</b> {{ SUB_STATUS[m.submission.status]?.label || m.submission.status }}<template v-if="m.submission.score !== null && m.submission.score !== undefined"> • Nilai: <b>{{ m.submission.score }}/100</b></template></p>
           <p v-if="m.submission.trainer_feedback" class="mt-1"><b>Feedback Trainer:</b> {{ m.submission.trainer_feedback }}</p>
           <a v-if="m.submission.attachment_url" :href="m.submission.attachment_url" target="_blank" rel="noopener" class="mt-1 inline-block font-bold text-blue-700 underline">Lihat Lampiran Tugas</a>
         </div>

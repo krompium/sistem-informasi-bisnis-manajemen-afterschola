@@ -57,6 +57,7 @@ class ParentChildController extends Controller
                 'program_id' => $slot->program_id,
                 'trial_slot_id' => $slot->id,
                 'status' => 'trial_scheduled',
+                'note' => ! empty($data['origin_class']) ? 'Kelas: '.trim((string) $data['origin_class']) : null,
                 'consented_at' => now(),
             ]);
         });

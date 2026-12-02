@@ -180,6 +180,9 @@ onMounted(async () => {
                 <span>{{ brand.hero_cta_text }}</span>
                 <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
               </RouterLink>
+              <RouterLink to="/daftar-program" class="inline-flex min-h-[50px] items-center gap-2 rounded-full border-2 border-[#0B2A5B] bg-white px-6 text-sm font-extrabold text-[#0B2A5B] hover:bg-blue-50">
+                <span>Daftar Program Langsung</span>
+              </RouterLink>
               <RouterLink to="/daftar" class="inline-flex min-h-[50px] items-center gap-2 rounded-full border border-stone-300 bg-white px-6 text-sm font-bold text-slate-800 hover:bg-stone-50">
                 <span>Daftar Akun Gmail</span>
               </RouterLink>
@@ -384,6 +387,7 @@ onMounted(async () => {
             <li><RouterLink to="/kemitraan-sekolah" class="hover:text-white">Kemitraan Sekolah (B2B)</RouterLink></li>
             <li><RouterLink to="/blog" class="hover:text-white">Blog Edukasi</RouterLink></li>
             <li><RouterLink to="/daftar-trial" class="hover:text-white">Daftar Trial Gratis</RouterLink></li>
+            <li><RouterLink to="/daftar-program" class="hover:text-white">Daftar Program Langsung</RouterLink></li>
           </ul>
         </div>
         <div>

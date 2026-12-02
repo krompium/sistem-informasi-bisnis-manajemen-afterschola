@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\PublicCertificateController;
 use App\Http\Controllers\Api\PublicPortalController;
+use App\Http\Controllers\Api\ReferenceSchoolController;
 use App\Http\Controllers\Api\TrialWaitlistController;
 use App\Http\Controllers\Api\BranchController;
 use App\Http\Controllers\Api\ClassroomController;
@@ -126,6 +127,8 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/public/trial-slots', [TrialSlotController::class, 'publicIndex']);
     Route::get('/public/programs/{program}', [ProgramController::class, 'publicShow']);
     Route::get('/public/auth-config', [GoogleAuthController::class, 'publicConfig']);
+    Route::get('/public/reference-schools', [ReferenceSchoolController::class, 'index']);
+    Route::post('/public/reference-schools', [ReferenceSchoolController::class, 'store'])->middleware('throttle:public-forms');
     Route::get('/public/portal-summary', [PublicPortalController::class, 'summary']);
     Route::get('/public/brand', [BrandCmsController::class, 'publicBrand']);
     Route::get('/public/certificates/{code}', [PublicCertificateController::class, 'show']);
@@ -158,6 +161,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
     // Sesi & profil
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me/profile', [AuthController::class, 'updateProfile']);
+    Route::post('/me/complete-profile', [GoogleAuthController::class, 'completeProfile']);
     Route::put('/me/password', [AuthController::class, 'updatePassword']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/dashboard', [DashboardController::class, 'index']);
@@ -369,6 +373,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::delete('/promo-banners/{banner}', [BrandCmsController::class, 'destroyBanner']);
     });
     Route::get('/document-templates', [DocumentTemplateController::class, 'index']);
+    Route::get('/document-templates/{docType}/preview-pdf', [DocumentTemplateController::class, 'previewPdf']);
     Route::get('/document-templates/{docType}', [DocumentTemplateController::class, 'show']);
     Route::post('/document-templates/{docType}', [DocumentTemplateController::class, 'update']);
     Route::put('/document-templates/{docType}', [DocumentTemplateController::class, 'update']);

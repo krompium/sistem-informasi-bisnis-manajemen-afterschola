@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { unwrap } from '@/lib/format'
+import PeriodMonthPicker from '@/components/PeriodMonthPicker.vue'
 
 const inputCls = 'w-full rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface'
 const STATUS = {
@@ -175,10 +176,10 @@ onMounted(() => {
           <option v-for="e in roster" :key="e.id" :value="e.id">{{ e.student.name }}</option>
         </select>
       </label>
-      <label class="block">
-        <span class="font-label-md text-label-md text-on-surface-variant">Periode</span>
-        <input v-model="newForm.period" required maxlength="30" placeholder="mis. 2026-11" :class="inputCls" />
-      </label>
+      <div class="block">
+        <span class="mb-1 block font-label-md text-label-md text-on-surface-variant">Periode (YYYY-MM)</span>
+        <PeriodMonthPicker v-model="newForm.period" />
+      </div>
       <p v-if="createError" class="text-error">{{ createError }}</p>
       <button type="submit" :disabled="creating" class="w-full rounded-lg bg-primary px-space-md py-2.5 font-label-md text-label-md text-on-primary disabled:opacity-60 sm:w-auto">
         {{ creating ? 'Membuat…' : 'Buat evaluasi' }}

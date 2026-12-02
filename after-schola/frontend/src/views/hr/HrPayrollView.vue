@@ -6,6 +6,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { confirmDialog, toast } from '@/lib/feedback'
 import { currentMonthWib, formatRupiah, unwrap } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
+import PeriodMonthPicker from '@/components/PeriodMonthPicker.vue'
 
 const auth = useAuthStore()
 const canManage = computed(() => auth.can('manage payroll'))
@@ -175,7 +176,7 @@ onMounted(load)
       <section v-if="canManage" class="rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
         <h2 class="mb-space-sm font-headline-sm font-bold text-on-surface">Generate Payroll Bulanan</h2>
         <form class="grid grid-cols-1 gap-space-xs sm:grid-cols-4" @submit.prevent="generateRun">
-          <input v-model="genForm.period_month" type="month" required :class="inputCls" />
+          <PeriodMonthPicker v-model="genForm.period_month" />
           <select v-model="genForm.run_type" :class="inputCls">
             <option value="regular">Gaji Reguler Bulanan (TER)</option>
             <option value="december_reconciliation">Rekonsiliasi Desember (PMK 168)</option>

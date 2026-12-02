@@ -13,6 +13,7 @@ use App\Models\SalaryStructure;
 use App\Models\User;
 use App\Models\WorkShift;
 use App\Support\AuditLogger;
+use App\Support\CodeGenerator;
 use Illuminate\Http\Request;
 
 class HrEmployeeController extends Controller
@@ -39,20 +40,20 @@ class HrEmployeeController extends Controller
         'documents.uploader:id,name',
     ];
 
-    /** 1-Click sync: automatically create EmployeeProfile + SalaryStructure + LeaveBalance for any active internal user lacking one. */
+    /** 1-Click sync: create EmployeeProfile + SalaryStructure + LeaveBalance for active internal users lacking one. */
     public function syncUsers(Request $request)
     {
         $actor = $request->user();
-        $defaultBranch = \App\Models\Branch::visibleTo($actor)->where('is_active', true)->orderBy('id')->first();
+        $defaultBranch = Branch::visibleTo($actor)->where('is_active', true)->orderBy('id')->first();
         if (! $defaultBranch) {
             return response()->json(['data' => ['created_count' => 0]]);
         }
 
-        $defaultShiftId = \App\Models\WorkShift::where('is_active', true)->orderBy('id')->value('id');
-        $annualLeave = \App\Models\LeaveType::where('code', 'ANNUAL')->first();
+        $defaultShiftId = WorkShift::where('is_active', true)->orderBy('id')->value('id');
+        $annualLeave = LeaveType::where('code', 'ANNUAL')->first();
         $year = (int) now(config('app.display_timezone', 'Asia/Jakarta'))->format('Y');
 
-        $users = \App\Models\User::role(['management', 'hr', 'finance', 'trainer', 'developer'])
+        $users = User::role(['management', 'hr', 'finance', 'trainer', 'developer'])
             ->where('is_active', true)
             ->whereDoesntHave('employeeProfile')
             ->with('branches:id')
@@ -65,12 +66,9 @@ class HrEmployeeController extends Controller
                 continue;
             }
             $empType = $u->hasRole('trainer') ? 'pkwt' : 'pkwtt';
-            $code = 'EMP-U'.str_pad((string) $u->id, 4, '0', STR_PAD_LEFT);
-            if (\App\Models\EmployeeProfile::where('employee_code', $code)->exists()) {
-                $code .= '-'.substr((string) time(), -3);
-            }
+            $code = CodeGenerator::employee($branchId);
 
-            $emp = \App\Models\EmployeeProfile::create([
+            $emp = EmployeeProfile::create([
                 'user_id' => $u->id,
                 'branch_id' => $branchId,
                 'work_shift_id' => $defaultShiftId,
@@ -81,14 +79,14 @@ class HrEmployeeController extends Controller
                 'ptkp_status' => 'TK/0',
             ]);
 
-            \App\Models\SalaryStructure::firstOrCreate(['employee_profile_id' => $emp->id], [
+            SalaryStructure::firstOrCreate(['employee_profile_id' => $emp->id], [
                 'base_salary' => 0,
                 'bpjs_kesehatan_enrolled' => true,
                 'bpjs_tk_enrolled' => true,
             ]);
 
             if ($annualLeave) {
-                \App\Models\LeaveBalance::firstOrCreate(
+                LeaveBalance::firstOrCreate(
                     ['employee_profile_id' => $emp->id, 'leave_type_id' => $annualLeave->id, 'year' => $year],
                     ['allocated_days' => $annualLeave->default_annual_quota ?: 12, 'used_days' => 0]
                 );
@@ -130,7 +128,14 @@ class HrEmployeeController extends Controller
 
     public function store(SaveEmployeeProfileRequest $request)
     {
-        $employee = EmployeeProfile::create($request->validated());
+        $data = $request->validated();
+        if (blank($data['employee_code'] ?? null)) {
+            $data['employee_code'] = CodeGenerator::employee((int) $data['branch_id']);
+        } else {
+            $data['employee_code'] = strtoupper(trim((string) $data['employee_code']));
+        }
+
+        $employee = EmployeeProfile::create($data);
 
         return (new EmployeeProfileResource($employee->load(self::DETAIL_WITH)))
             ->response()->setStatusCode(201);
@@ -145,7 +150,14 @@ class HrEmployeeController extends Controller
 
     public function update(SaveEmployeeProfileRequest $request, EmployeeProfile $employee)
     {
-        $employee->update($request->validated());
+        $data = $request->validated();
+        if (blank($data['employee_code'] ?? null) || ! $request->user()->hasRole('management')) {
+            $data['employee_code'] = $employee->employee_code;
+        } else {
+            $data['employee_code'] = strtoupper(trim((string) $data['employee_code']));
+        }
+
+        $employee->update($data);
 
         // Automatic HR offboarding: resign/terminated revokes login access & Sanctum tokens immediately.
         if (in_array($employee->employment_status, ['resign', 'terminated'], true) && $employee->user && $employee->user->is_active) {

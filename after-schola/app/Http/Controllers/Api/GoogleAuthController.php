@@ -3,18 +3,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CompleteProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Support\TurnstileVerifier;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Public parent account registration (/daftar) and Google Sign-In (OAuth id_token verification).
- * Defaults to GOOGLE_AUTH_MODE=mock for safe local testing without Google Cloud credentials.
+ * Public parent registration (/daftar), multi-role Google Sign-In (OAuth id_token verification),
+ * and post-Google profile completion (WhatsApp + UU PDP consent).
  */
 class GoogleAuthController extends Controller
 {
@@ -48,6 +51,7 @@ class GoogleAuthController extends Controller
             'name' => trim($data['name']),
             'email' => Str::lower(trim($data['email'])),
             'phone' => trim($data['phone']),
+            'pdp_consented_at' => now(),
             'password' => $data['password'],
             'is_active' => true,
         ]);
@@ -56,7 +60,11 @@ class GoogleAuthController extends Controller
         return $this->issueAuthResponse($user, $data['device_name'] ?? 'web-spa', 201);
     }
 
-    /** Sign in or register via Google (Gmail). New accounts always receive strictly the "parent" role. */
+    /**
+     * Sign in or register via Google (Gmail).
+     * Existing accounts of ANY role keep their assigned roles; new accounts receive strictly "parent"
+     * and must complete WhatsApp + UU PDP consent on /lengkapi-profil.
+     */
     public function googleLogin(Request $request): JsonResponse
     {
         $mode = (string) config('services.google.mode', 'mock');
@@ -85,22 +93,45 @@ class GoogleAuthController extends Controller
             }
 
             $tokeninfoUrl = (string) config('services.google.tokeninfo_url', 'https://oauth2.googleapis.com/tokeninfo');
-            $res = Http::acceptJson()->timeout(10)->get($tokeninfoUrl, [
-                'id_token' => $data['id_token'],
-            ]);
+
+            try {
+                $res = Http::acceptJson()->connectTimeout(8)->timeout(15)->get($tokeninfoUrl, [
+                    'id_token' => $data['id_token'],
+                ]);
+            } catch (ConnectionException $e) {
+                Log::warning('Google tokeninfo connection failed.', ['error' => $e->getMessage()]);
+
+                throw ValidationException::withMessages([
+                    'google' => ['Tidak dapat terhubung ke server Google untuk verifikasi akun. Periksa koneksi internet server lalu coba lagi.'],
+                ]);
+            }
 
             if ($res->failed()) {
-                throw ValidationException::withMessages(['google' => ['Token Google tidak valid atau sudah kedaluwarsa.']]);
+                Log::warning('Google tokeninfo rejected token.', [
+                    'status' => $res->status(),
+                    'error' => $res->json('error'),
+                ]);
+
+                throw ValidationException::withMessages(['google' => ['Token Google tidak valid atau sudah kedaluwarsa. Silakan ulangi login Google.']]);
             }
 
             $payload = $res->json();
-            $aud = (string) ($payload['aud'] ?? '');
+            $aud = trim((string) ($payload['aud'] ?? ''));
+            $iss = trim((string) ($payload['iss'] ?? ''));
             $verified = filter_var($payload['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $email = Str::lower(trim((string) ($payload['email'] ?? '')));
             $googleId = trim((string) ($payload['sub'] ?? ''));
 
-            if ($aud !== $clientId || ! $verified || $email === '' || $googleId === '') {
-                throw ValidationException::withMessages(['google' => ['Verifikasi akun Google gagal. Pastikan email Gmail terverifikasi.']]);
+            $validIssuer = $iss === '' || in_array($iss, ['accounts.google.com', 'https://accounts.google.com'], true);
+
+            if ($aud !== $clientId || ! $validIssuer || ! $verified || $email === '' || $googleId === '') {
+                Log::warning('Google token claim mismatch.', [
+                    'aud_match' => $aud === $clientId,
+                    'iss_valid' => $validIssuer,
+                    'email_verified' => $verified,
+                ]);
+
+                throw ValidationException::withMessages(['google' => ['Verifikasi akun Google gagal. Pastikan email Gmail terverifikasi dan Client ID sesuai.']]);
             }
 
             $name = trim((string) ($payload['name'] ?? '')) ?: (strstr($email, '@', true) ?: 'Pengguna Google');
@@ -136,6 +167,8 @@ class GoogleAuthController extends Controller
                 'email' => $email,
                 'google_id' => $googleId,
                 'avatar_url' => $avatar,
+                'phone' => null,
+                'pdp_consented_at' => null,
                 'password' => Str::random(40),
                 'is_active' => true,
             ]);
@@ -147,13 +180,27 @@ class GoogleAuthController extends Controller
         return $this->issueAuthResponse($user->fresh(), $deviceName, $created ? 201 : 200);
     }
 
+    /** Complete WhatsApp number and UU PDP consent after initial Google Sign-In. */
+    public function completeProfile(CompleteProfileRequest $request): UserResource
+    {
+        $data = $request->validated();
+        $user = $request->user();
+
+        $user->update([
+            'name' => $data['name'],
+            'phone' => $data['phone'],
+            'pdp_consented_at' => now(),
+        ]);
+
+        return new UserResource($user->fresh()->load('assignedSchools', 'branches'));
+    }
+
     private function issueAuthResponse(User $user, string $deviceName, int $status): JsonResponse
     {
         $ttlDays = (int) config('sanctum.web_token_ttl_days', 7);
         $expiresAt = $ttlDays > 0 ? now()->addDays($ttlDays) : null;
         $token = $user->createToken($deviceName, ['*'], $expiresAt)->plainTextToken;
 
-        // Flat auth response per docs/konvensi.md §3.2.
         return response()->json([
             'token' => $token,
             'user' => new UserResource($user->load('assignedSchools', 'branches')),

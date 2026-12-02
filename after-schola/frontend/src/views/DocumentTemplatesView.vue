@@ -8,6 +8,7 @@ import AssetDropzone from '@/components/AssetDropzone.vue'
 
 const loading = ref(true)
 const saving = ref(false)
+const previewing = ref(false)
 const templates = ref([])
 const activeType = ref('')
 const form = reactive({
@@ -30,6 +31,10 @@ const form = reactive({
   signature_1: null,
   signature_2: null,
   stamp: null,
+  remove_custom_logo: false,
+  remove_signature_1: false,
+  remove_signature_2: false,
+  remove_stamp: false,
 })
 
 const TYPE_LABEL = {
@@ -65,6 +70,10 @@ function selectTemplate(docType) {
     signature_1: null,
     signature_2: null,
     stamp: null,
+    remove_custom_logo: false,
+    remove_signature_1: false,
+    remove_signature_2: false,
+    remove_stamp: false,
   })
 }
 
@@ -91,25 +100,29 @@ async function save() {
     fd.append('use_global_logo', form.use_global_logo ? '1' : '0')
     fd.append('theme_variant', form.theme_variant)
     fd.append('title', form.title)
-    if (form.subtitle) fd.append('subtitle', form.subtitle)
-    if (form.body_template) fd.append('body_template', form.body_template)
-    if (form.signatory_1_name) fd.append('signatory_1_name', form.signatory_1_name)
-    if (form.signatory_1_role) fd.append('signatory_1_role', form.signatory_1_role)
-    if (form.signatory_2_name) fd.append('signatory_2_name', form.signatory_2_name)
-    if (form.signatory_2_role) fd.append('signatory_2_role', form.signatory_2_role)
+    fd.append('subtitle', form.subtitle ?? '')
+    fd.append('body_template', form.body_template ?? '')
+    fd.append('signatory_1_name', form.signatory_1_name ?? '')
+    fd.append('signatory_1_role', form.signatory_1_role ?? '')
+    fd.append('signatory_2_name', form.signatory_2_name ?? '')
+    fd.append('signatory_2_role', form.signatory_2_role ?? '')
     fd.append('show_stamp', form.show_stamp ? '1' : '0')
     fd.append('show_qr', form.show_qr ? '1' : '0')
     fd.append('show_attendance_section', form.show_attendance_section ? '1' : '0')
     fd.append('show_sel_section', form.show_sel_section ? '1' : '0')
     fd.append('show_project_section', form.show_project_section ? '1' : '0')
-    if (form.footer_note) fd.append('footer_note', form.footer_note)
+    fd.append('footer_note', form.footer_note ?? '')
+    if (form.remove_custom_logo) fd.append('remove_custom_logo', '1')
+    if (form.remove_signature_1) fd.append('remove_signature_1', '1')
+    if (form.remove_signature_2) fd.append('remove_signature_2', '1')
+    if (form.remove_stamp) fd.append('remove_stamp', '1')
     if (form.custom_logo) fd.append('custom_logo', form.custom_logo)
     if (form.signature_1) fd.append('signature_1', form.signature_1)
     if (form.signature_2) fd.append('signature_2', form.signature_2)
     if (form.stamp) fd.append('stamp', form.stamp)
 
     await api.post('/document-templates/' + activeType.value, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-    toast.success('Template dokumen tersimpan! PDF hasil generate langsung memakai desain terbaru.')
+    toast.success('Template dokumen tersimpan! Klik Pratinjau PDF Asli untuk memverifikasi TTD & Stempel.')
     await load()
   } catch (err) {
     toast.error(apiErrorMessage(err, 'Gagal menyimpan template dokumen.'))
@@ -118,15 +131,46 @@ async function save() {
   }
 }
 
+async function downloadPreview() {
+  if (!activeType.value) return
+  previewing.value = true
+  try {
+    const res = await api.get('/document-templates/' + activeType.value + '/preview-pdf', { responseType: 'blob' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+    link.download = 'pratinjau-' + activeType.value + '.pdf'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal mengunduh pratinjau PDF.'))
+  } finally {
+    previewing.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
 <template>
   <div class="flex w-full flex-col gap-space-md pb-space-3xl">
-    <div class="pt-space-xl">
-      <span class="font-label-sm font-semibold uppercase tracking-widest text-amber-700">Kustomisasi PDF Resmi</span>
-      <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Template Dokumen Divisi</h1>
-      <p class="font-body-md text-on-surface-variant">Logo otomatis mengikuti Logo Global (bisa di-override khusus), dilengkapi upload Tanda Tangan &amp; Stempel PNG.</p>
+    <div class="flex flex-wrap items-end justify-between gap-3 pt-space-xl">
+      <div>
+        <span class="font-label-sm font-semibold uppercase tracking-widest text-amber-700">Kustomisasi PDF Resmi</span>
+        <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">Template Dokumen Divisi</h1>
+        <p class="font-body-md text-on-surface-variant">Logo otomatis mengikuti Logo Global (bisa di-override khusus), dilengkapi upload Tanda Tangan &amp; Stempel PNG serta uji unduh PDF asli.</p>
+      </div>
+      <button
+        v-if="currentTpl"
+        type="button"
+        :disabled="previewing"
+        class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-primary/40 bg-white px-4 text-xs font-bold text-primary shadow-2xs hover:bg-blue-50 disabled:opacity-60"
+        @click="downloadPreview"
+      >
+        <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+        <span>{{ previewing ? 'Menyiapkan PDF…' : 'Pratinjau PDF Asli' }}</span>
+      </button>
     </div>
 
     <div class="flex flex-wrap gap-2">
@@ -158,19 +202,39 @@ onMounted(load)
           <label v-if="activeType === 'report'" class="flex items-center gap-2"><input v-model="form.show_project_section" type="checkbox" /> Seksi Proyek Karya</label>
         </div>
         <label class="font-bold">Catatan Kaki (Footer)<textarea v-model="form.footer_note" rows="2" :class="inputCls"></textarea></label>
-        <button type="submit" :disabled="saving" class="min-h-[44px] self-start rounded-xl brand-bg-primary px-6 text-sm font-bold text-white disabled:opacity-60">{{ saving ? 'Menyimpan…' : 'Simpan Template PDF' }}</button>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button type="submit" :disabled="saving" class="min-h-[44px] rounded-xl brand-bg-primary px-6 text-sm font-bold text-white disabled:opacity-60">{{ saving ? 'Menyimpan…' : 'Simpan Template PDF' }}</button>
+          <button type="button" :disabled="previewing" class="min-h-[44px] rounded-xl border border-outline-variant bg-white px-4 text-xs font-bold text-on-surface hover:bg-surface-container-low disabled:opacity-60" @click="downloadPreview">
+            {{ previewing ? 'Membuat Pratinjau…' : 'Unduh Contoh PDF' }}
+          </button>
+        </div>
       </section>
 
       <aside class="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-space-lg shadow-sm lg:col-span-5">
         <h2 class="font-headline-sm font-bold">Aset Visual (Logo, TTD &amp; Stempel)</h2>
-        <AssetDropzone v-if="!form.use_global_logo" label="Logo Khusus Template Ini (Override)" :existing-url="currentTpl.custom_logo_url || ''" @select="form.custom_logo = $event" />
+        <div v-if="!form.use_global_logo" class="flex flex-col gap-1">
+          <AssetDropzone label="Logo Khusus Template Ini (Override)" :existing-url="form.remove_custom_logo ? '' : (currentTpl.custom_logo_url || '')" @select="form.custom_logo = $event; form.remove_custom_logo = false" />
+          <label v-if="currentTpl.custom_logo_url" class="flex items-center gap-1.5 text-[11px] font-semibold text-red-700"><input v-model="form.remove_custom_logo" type="checkbox" /> Hapus logo khusus saat disimpan</label>
+        </div>
         <div v-else class="flex items-center gap-3 rounded-xl bg-[#FAF8F4] p-3 text-xs">
           <img v-if="currentTpl.resolved_logo_url" :src="currentTpl.resolved_logo_url" alt="Logo Global" class="h-10 w-10 rounded-lg bg-white object-contain p-1" />
           <span class="font-semibold text-emerald-800">Aktif mengikuti Logo Global Lembaga</span>
         </div>
-        <AssetDropzone label="Tanda Tangan 1 (PNG transparan)" :existing-url="currentTpl.signature_1_url || ''" @select="form.signature_1 = $event" />
-        <AssetDropzone v-if="['report', 'certificate'].includes(activeType)" label="Tanda Tangan 2 (PNG transparan)" :existing-url="currentTpl.signature_2_url || ''" @select="form.signature_2 = $event" />
-        <AssetDropzone label="Stempel Resmi Divisi (PNG transparan)" :existing-url="currentTpl.stamp_url || ''" @select="form.stamp = $event" />
+
+        <div class="flex flex-col gap-1">
+          <AssetDropzone label="Tanda Tangan 1 (PNG transparan)" :existing-url="form.remove_signature_1 ? '' : (currentTpl.signature_1_url || '')" @select="form.signature_1 = $event; form.remove_signature_1 = false" />
+          <label v-if="currentTpl.signature_1_url" class="flex items-center gap-1.5 text-[11px] font-semibold text-red-700"><input v-model="form.remove_signature_1" type="checkbox" /> Hapus Tanda Tangan 1 saat disimpan</label>
+        </div>
+
+        <div v-if="['report', 'certificate'].includes(activeType)" class="flex flex-col gap-1">
+          <AssetDropzone label="Tanda Tangan 2 (PNG transparan)" :existing-url="form.remove_signature_2 ? '' : (currentTpl.signature_2_url || '')" @select="form.signature_2 = $event; form.remove_signature_2 = false" />
+          <label v-if="currentTpl.signature_2_url" class="flex items-center gap-1.5 text-[11px] font-semibold text-red-700"><input v-model="form.remove_signature_2" type="checkbox" /> Hapus Tanda Tangan 2 saat disimpan</label>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <AssetDropzone label="Stempel Resmi Divisi (PNG transparan)" :existing-url="form.remove_stamp ? '' : (currentTpl.stamp_url || '')" @select="form.stamp = $event; form.remove_stamp = false" />
+          <label v-if="currentTpl.stamp_url" class="flex items-center gap-1.5 text-[11px] font-semibold text-red-700"><input v-model="form.remove_stamp" type="checkbox" /> Hapus Stempel saat disimpan</label>
+        </div>
       </aside>
     </form>
   </div>

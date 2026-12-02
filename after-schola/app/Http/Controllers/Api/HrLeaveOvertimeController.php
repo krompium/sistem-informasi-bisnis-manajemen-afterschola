@@ -13,7 +13,9 @@ use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\OvertimeRequest;
+use App\Support\CodeGenerator;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -30,13 +32,17 @@ class HrLeaveOvertimeController extends Controller
     public function storeLeaveType(Request $request)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', Rule::unique('leave_types', 'code')],
+            'code' => ['nullable', 'string', 'max:20', Rule::unique('leave_types', 'code')],
             'name' => ['required', 'string', 'max:120'],
             'default_annual_quota' => ['required', 'integer', 'min:0', 'max:365'],
             'is_paid' => ['sometimes', 'boolean'],
             'requires_attachment' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+
+        $data['code'] = ! blank($data['code'] ?? null)
+            ? Str::upper(trim((string) $data['code']))
+            : CodeGenerator::leaveType($data['name']);
 
         return (new LeaveTypeResource(LeaveType::create($data)))->response()->setStatusCode(201);
     }
@@ -44,7 +50,7 @@ class HrLeaveOvertimeController extends Controller
     public function updateLeaveType(Request $request, LeaveType $leaveType)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', Rule::unique('leave_types', 'code')->ignore($leaveType->id)],
+            'code' => ['nullable', 'string', 'max:20', Rule::unique('leave_types', 'code')->ignore($leaveType->id)],
             'name' => ['required', 'string', 'max:120'],
             'default_annual_quota' => ['required', 'integer', 'min:0', 'max:365'],
             'is_paid' => ['sometimes', 'boolean'],
@@ -52,6 +58,11 @@ class HrLeaveOvertimeController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        if (blank($data['code'] ?? null) || ! $request->user()->hasRole('management')) {
+            $data['code'] = $leaveType->code;
+        } else {
+            $data['code'] = Str::upper(trim((string) $data['code']));
+        }
         $leaveType->update($data);
 
         return new LeaveTypeResource($leaveType->fresh());

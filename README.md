@@ -1,245 +1,70 @@
-# Afterschola Platform
+# After Schola Platform
 
-Platform operasional internal After Schola — **satu web untuk semua tim**, dengan dashboard & fitur berbeda per role. Modul pertama: **Absensi digital** (murid & trainer) untuk menggantikan absensi kertas dan Google Form.
+Sistem Informasi Bisnis, Akademik, Keuangan, Sumber Daya Manusia (HR & Payroll), Manajemen Proyek, serta Portal Orang Tua & Siswa terpadu untuk lembaga pendidikan teknologi **After Schola**.
 
-Arsitektur **API-first** (Laravel API + Sanctum) supaya siap dikonsumsi web sekarang dan mobile app nanti tanpa menulis ulang logika.
-
----
-
-## Daftar Isi
-- [Fitur](#fitur)
-- [Arsitektur](#arsitektur)
-- [Tech Stack](#tech-stack)
-- [Prasyarat](#prasyarat)
-- [Instalasi](#instalasi)
-- [Konfigurasi `.env`](#konfigurasi-env)
-- [Struktur Database](#struktur-database)
-- [Role & Hak Akses](#role--hak-akses)
-- [Struktur Folder](#struktur-folder)
-- [Menjalankan](#menjalankan)
-- [Status Pengembangan](#status-pengembangan)
-- [Catatan Teknis](#catatan-teknis)
-
----
-
-## Fitur
-
-Platform terdiri dari beberapa modul di bawah satu login. Prioritas: `[MVP]` sekarang, `[v2]`/`[v3]` menyusul.
-
-### Modul Absensi `[MVP]`
-- **Data master**: sekolah (nama, alamat, PIC), level (Beginner/Intermediate), penugasan trainer↔sekolah — dikelola **Management**.
-- **Murid**: dikelola Management; **trainer boleh menambah murid** di sekolah yang dipegang. Import via Excel.
-- **Jadwal & pertemuan**: dibuat Management (sekolah + level + trainer + tanggal + pertemuan ke-berapa + mode onsite/online); trainer read-only.
-- **Absensi murid**: centang **Hadir / Tidak** per pertemuan, ringkasan jumlah hadir, kunci pertemuan.
-- **Absensi trainer**: check-in per pertemuan — onsite (foto + GPS), online (screenshot).
-- **Laporan Expo/Free-Trial**: form laporan pengganti Google Form (rating, sesuai jadwal, antusiasme, kendala, dokumentasi).
-- **Export**: rekap absensi ke Excel & PDF, meniru layout spreadsheet.
-- **Dashboard**: trainer (sekolah & pertemuan hari ini), Management (rekap lintas sekolah).
-
-### Modul lain (menyusul)
-- **Management** `[v2]` — oversight lintas modul, kelola user & role, laporan agregat.
-- **HR** `[v2]` — data karyawan/trainer, cuti/izin, basis kehadiran untuk payroll.
-- **Finance** `[v2]` — payroll dari absensi trainer, invoice sekolah, kas.
-- **Developer / Manajemen Proyek** `[v3]` — team, proyek, task board (kanban + progres %).
-
-Rincian fitur lengkap: lihat `docs/Fitur-per-Modul-After-Schola.md`.
-
----
-
-## Arsitektur
-
-```
-                 ┌─────────────────────┐
-   Web (SPA)  ── │   Laravel API        │ ── Mobile App (nanti)
-   Vue 3         │   Auth: Sanctum      │    Flutter / RN
-                 │   RBAC: spatie       │
-                 └──────────┬───────────┘
-                            │
-                      MySQL / MariaDB
-```
-
-- Semua fungsi lewat **REST API** (JSON). Web jadi konsumen pertama; mobile menyusul memakai API yang sama.
-- Validasi & otorisasi (Policy) **di backend** — data trainer per sekolah tak bisa di-bypass dari klien.
-
----
-
-## Tech Stack
+## Arsitektur & Tumpukan Teknologi
 
 | Lapisan | Teknologi |
-|---|---|
-| Backend / API | Laravel 13 (PHP 8.4+) |
-| Auth | Laravel Sanctum (token) |
-| RBAC | spatie/laravel-permission |
-| Export Excel | openspout/openspout |
-| Export PDF | barryvdh/laravel-dompdf |
-| Database | MySQL 8 / MariaDB |
-| Frontend Web | Vue 3 + Vite (`after-schola/frontend`) |
-| Mobile | Flutter / React Native *(nanti)* |
+| --- | --- |
+| Backend / REST API | Laravel 13 (PHP 8.4), arsitektur API-First JSON |
+| Autentikasi & Otorisasi | Laravel Sanctum (Bearer Token) & Spatie Laravel Permission (RBAC + Isolasi Cabang) |
+| Frontend Web | Vue 3 (Composition API), Vite, Pinia, Vue Router, Tailwind CSS |
+| Basis Data | MySQL 8.0+ / MariaDB 10.6+ (SQLite in-memory untuk pengujian otomatis) |
+| Dokumen & Ekspor | Barryvdh DomPDF (Raport 6-Bagian, Sertifikat QR ISO 18004, Kuitansi, Slip Gaji) & OpenSpout XLSX/CSV |
+| Integrasi Pihak Ketiga | Midtrans Snap & Webhook, Google Identity Services (OAuth 2.0), Cloudflare Turnstile, SMTP Email, WhatsApp Gateway |
 
----
+## 4 Dokumen Resmi Platform
 
-## Prasyarat
+Seluruh dokumentasi disusun secara universal lintas sistem operasi (Windows, macOS, Linux, Docker) mengacu standar **ISO 9001:2015** dan **ISO/IEC/IEEE 26514:2022**:
 
-- PHP >= 8.4 + ekstensi `zip`, `gd`, `pdo_mysql`, `pdo_sqlite`, `mbstring`, `openssl`, `bcmath`
-- Composer 2.x
-- MySQL 8 / MariaDB
-- Node.js 20+ & npm *(untuk frontend SPA)*
+1. **[README.md](README.md)** — Ringkasan platform, arsitektur, instalasi cepat, dan indeks dokumentasi resmi.
+2. **[Panduan Developer & Instalasi (`docs/PANDUAN-DEVELOPER-DAN-INSTALASI.md`)](docs/PANDUAN-DEVELOPER-DAN-INSTALASI.md)** — Instalasi lintas OS, konfigurasi lanjutan pihak ketiga (Google OAuth, Cloudflare Turnstile, SMTP Gmail, Midtrans + Tunnel Webhook & Direct Sync), peta API, deployment produksi, keamanan, dan backup/restore.
+3. **[Buku Panduan & SOP Penggunaan (`docs/BUKU-PANDUAN-DAN-SOP-PENGGUNAAN.md`)](docs/BUKU-PANDUAN-DAN-SOP-PENGGUNAAN.md)** — Standar Operasional Prosedur (SOP) bernomor bagi seluruh 6 peran + Portal Siswa, panduan pengisian setiap kolom pada semua formulir modul, glosarium, dan pemecahan masalah mandiri.
+4. **[Panduan Uji & Demo Sistem (`docs/PANDUAN-UJI-DAN-DEMO-SISTEM.md`)](docs/PANDUAN-UJI-DAN-DEMO-SISTEM.md)** — Skenario pengujian penerimaan pengguna (UAT) & demonstrasi langsung dari nol mencakup 12 alur operasional pada seluruh 26 modul, variasi jalur cabang/negatif, matriks CRUD, serta log pencatatan temuan.
 
----
+## Instalasi Cepat (Lintas OS)
 
-## Instalasi
+### Prasyarat
+* PHP `>= 8.4` (ekstensi: `pdo_mysql`, `mbstring`, `gd`, `zip`, `openssl`, `curl`)
+* Composer `>= 2.7`
+* Node.js `>= 20` & npm `>= 10`
+* MySQL 8.0+
 
-### 1. Backend (Laravel API)
-
+### 1. Menyiapkan Backend API (`after-schola/`)
 ```bash
-# 1. Masuk ke folder backend dan install dependensi (WAJIB PHP >= 8.4)
 cd after-schola
 composer install
-
-# 2. Siapkan .env & application key (JANGAN jalankan vendor:publish Sanctum/spatie)
 cp .env.example .env
 php artisan key:generate
-
-# 3. Jalankan migrasi & seeder role/permission
-php artisan migrate --seed
-# Opsional data demo jalur reguler: php artisan db:seed --class=RegularDemoSeeder
-
-# 6. Link storage (untuk foto/screenshot bukti kehadiran)
 php artisan storage:link
-
-# 7. Jalankan
-php artisan serve
+php artisan migrate
+php artisan db:seed --class=RoleSeeder
+php artisan db:seed --class=ReferenceSchoolSeeder
+# Khusus lingkungan demo / staging (jangan dijalankan di produksi):
+php artisan db:seed --class=RegularDemoSeeder
+php artisan db:seed --class=CommercialShowcaseSeeder
+php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-### 2. Frontend (Vue SPA) — *saat sudah dibuat*
-
+### 2. Menyiapkan Frontend SPA (`after-schola/frontend/`)
 ```bash
-cd frontend
+cd after-schola/frontend
 npm install
+# Isi .env frontend dengan:
+# VITE_API_BASE_URL=http://127.0.0.1:8000/api
 npm run dev
 ```
 
----
+Buka aplikasi melalui **`http://localhost:5173`**.
 
-## Konfigurasi `.env`
-
-```env
-APP_NAME="After Schola"
-APP_URL=http://localhost:8000
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=after_schola
-DB_USERNAME=root
-DB_PASSWORD=
-
-# Sanctum (sesuaikan domain frontend)
-SANCTUM_STATEFUL_DOMAINS=localhost:5173
-FRONTEND_URL=http://localhost:5173
-FILESYSTEM_DISK=public
-```
-
----
-
-## Struktur Database
-
-| Tabel | Fungsi |
-|---|---|
-| `users` | Semua user (+ `is_active`); role via spatie |
-| `schools` | Data sekolah (nama, alamat, PIC) |
-| `trainer_school` | Pivot penugasan trainer ↔ sekolah |
-| `classrooms` | **Level** per sekolah (Beginner/Intermediate) |
-| `students` | Murid (+ `origin_class` = kelas asal, mis. `8A`) |
-| `class_sessions` | Pertemuan (sekolah + level + trainer + tanggal + `meeting_no` + mode) |
-| `student_attendances` | Absensi murid — `is_present` (Hadir/Tidak) per pertemuan |
-| `trainer_attendances` | Absensi trainer — status, `check_in_at`, `photo_path`, `latitude/longitude` |
-| `expo_reports` | Laporan Expo/Free-Trial (ganti Google Form) |
-| tabel spatie | `roles`, `permissions`, `model_has_roles`, dll |
-
-> Detail kolom & relasi: lihat `docs/PRD-Schola-Platform-Absensi.md` (Bab 8).
-
----
-
-## Role & Hak Akses
-
-5 role: **Management, Finance, HR, Trainer, Developer**.
-
-| Modul | Management | Finance | HR | Trainer | Developer |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Absensi | lihat semua | lihat | lihat | **input** (sekolahnya) | ❌ |
-| Keuangan/Payroll | lihat | **kelola** | ➖ | slip sendiri | ❌ |
-| SDM/HR | lihat | ➖ | **kelola** | ajukan cuti | ajukan cuti |
-| Manajemen Proyek | lihat | ❌ | ❌ | ❌ | **kelola** |
-| Kelola user & role | **kelola** | ❌ | ➖ | ❌ | ❌ |
-
-**Isolasi data:** trainer hanya mengakses murid, level, dan absensi dari sekolah yang ditugaskan padanya — divalidasi lewat Policy di backend.
-
----
-
-## Struktur Folder
-
-```
-after-schola/
-├── app/
-│   ├── Models/            # School, Classroom, Student, ClassSession,
-│   │                      # StudentAttendance, TrainerAttendance, ExpoReport, User
-│   ├── Http/
-│   │   ├── Controllers/Api/   # (menyusul) endpoint per modul
-│   │   ├── Requests/          # (menyusul) validasi
-│   │   ├── Resources/         # (menyusul) API Resource
-│   │   └── Policies/          # (menyusul) isolasi akses per sekolah
-├── database/
-│   ├── migrations/        # 9 tabel modul absensi + platform
-│   └── seeders/           # RoleSeeder
-├── routes/
-│   └── api.php            # endpoint API
-├── frontend/             # (menyusul) Vue 3 SPA
-└── docs/                 # PRD & rincian fitur
-```
-
----
-
-## Menjalankan
-
+### 3. Verifikasi Pengujian Otomatis
 ```bash
-php artisan serve          # API di http://localhost:8000
-# (frontend) npm run dev   # SPA di http://localhost:5173
-```
+# Pengujian Backend (PHPUnit)
+cd after-schola && php artisan test
 
-Login awal: buat user via seeder/tinker lalu assign role, contoh:
-
-```bash
-php artisan tinker
->>> $u = App\Models\User::factory()->create(['name'=>'Admin','email'=>'admin@afterschola.id','password'=>bcrypt('password')]);
->>> $u->assignRole('management');
+# Pengujian Frontend (Vitest) & Build Produksi
+cd after-schola/frontend && npx vitest run && npm run build
 ```
 
 ---
-
-## Status Pengembangan
-
-| Fase | Isi | Status |
-|---|---|:-:|
-| **Fase 0** | Fondasi: auth, RBAC 5 role, dashboard per role | 🔨 migration/model siap |
-| **Fase 1** | Modul Absensi lengkap (murid, trainer, expo, export) | 🔨 skema siap, API menyusul |
-| Fase 2 | HR + Finance | ⏳ |
-| Fase 3 | Manajemen Proyek (Developer) | ⏳ |
-| Fase 4 | Jadwal berulang, analitik, mobile | ⏳ |
-
-Sudah tersedia di repo ini: **migration + model Eloquent + RoleSeeder** (Fase 0 & skema Fase 1).
-Menyusul: Sanctum auth endpoint, Policy isolasi sekolah, Controller/API Resource, export Excel/PDF, frontend SPA.
-
----
-
-## Catatan Teknis
-
-- Tabel pertemuan dinamai **`class_sessions`**, bukan `sessions`, agar tidak bentrok dengan tabel bawaan Laravel (session driver database).
-- **"Kelas" = level** (Beginner/Intermediate). Kelas asal siswa disimpan di `students.origin_class`.
-- **Absensi murid boolean** (`is_present`) mengikuti format TRUE/FALSE di spreadsheet asli.
-- **`photo_path`** pada absensi trainer menyimpan foto (onsite) atau screenshot (online); GPS hanya untuk onsite.
-- Semua otorisasi ditegakkan di backend (Policy), bukan hanya disembunyikan di UI.
-
----
-
-_Dokumen terkait: `docs/PRD-Schola-Platform-Absensi.md`, `docs/Fitur-per-Modul-After-Schola.md`._
+© After Schola Indonesia. Seluruh hak cipta dilindungi.

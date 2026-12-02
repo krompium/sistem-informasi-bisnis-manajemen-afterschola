@@ -1,4 +1,4 @@
-// Tests for interactive public program finder, trial registration .ics, and permission-based route guard.
+// Tests for interactive public program finder, 4-step trial registration .ics, and permission-based route guard.
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -8,6 +8,8 @@ const routes = {}
 vi.mock('@/lib/api', () => ({
   default: {
     get: vi.fn(async (url, cfg) => {
+      if (url === '/public/reference-schools') return { data: { data: [{ id: 1, name: 'SDN 035 Soka', education_level: 'sd' }] } }
+      if (url === '/public/auth-config') return { data: { data: { turnstile_mode: 'mock', turnstile_site_key: '' } } }
       if (!(url in routes)) throw Object.assign(new Error('not found'), { response: { status: 404 } })
       return { data: typeof routes[url] === 'function' ? routes[url](cfg) : routes[url] }
     }),
@@ -27,6 +29,7 @@ import { resolveAccessRedirect } from '@/router'
 import { useAuthStore } from '@/stores/auth'
 
 beforeEach(() => {
+  setActivePinia(createPinia())
   for (const k of Object.keys(routes)) delete routes[k]
   globalThis.URL.createObjectURL = vi.fn(() => 'blob:ics')
   globalThis.URL.revokeObjectURL = vi.fn()
@@ -69,7 +72,7 @@ describe('PublicProgramsView (Program Finder)', () => {
 })
 
 describe('PublicProgramDetailView & TrialRegistrationView', () => {
-  it('menampilkan jalur level, sisa kursi, dan preselect slot saat daftar trial', async () => {
+  it('menampilkan jalur level, sisa kursi, dan preselect slot saat daftar trial 4 tahap', async () => {
     routes['/public/programs/1'] = {
       data: { id: 1, name: 'Coding Kids', jenjang: 'SD', tipe: 'offline', price: 500000, levels: [{ id: 10, name: 'Beginner' }, { id: 11, name: 'Explorer' }] },
     }
@@ -84,6 +87,10 @@ describe('PublicProgramDetailView & TrialRegistrationView', () => {
         { path: '/program', name: 'public.programs', component: { template: '<div />' } },
         { path: '/program/:id', name: 'public.program-detail', component: PublicProgramDetailView },
         { path: '/daftar-trial', name: 'public.trial-registration', component: TrialRegistrationView },
+        { path: '/daftar-program', name: 'public.direct-enrollment', component: { template: '<div />' } },
+        { path: '/waitlist', name: 'public.waitlist', component: { template: '<div />' } },
+        { path: '/kebijakan-privasi', component: { template: '<div />' } },
+        { path: '/syarat-ketentuan', component: { template: '<div />' } },
       ],
     })
     router.push('/program/1'); await router.isReady()
@@ -92,16 +99,42 @@ describe('PublicProgramDetailView & TrialRegistrationView', () => {
     expect(dw.text()).toContain('Jalur Level Belajar')
     expect(dw.text()).toContain('Sisa 2 kursi')
     expect(dw.text()).toContain('Salin Tautan')
+    expect(dw.text()).toContain('Daftar Langsung')
 
-    routes['/public/programs'] = { data: [{ id: 1, name: 'Coding Kids' }] }
+    routes['/public/programs'] = { data: [{ id: 1, name: 'Coding Kids', jenjang: 'SD', price: 500000 }] }
     routes['/public/trial-registrations'] = {
       data: { id: 5, name: 'Raka', parent_email: 'ibu@example.com', trial_slot: { program: 'Coding Kids', branch: 'Bandung', starts_at: '2026-12-05T03:00:00Z' } },
     }
     await router.push('/daftar-trial?program=1&slot=77')
     const tw = mount(TrialRegistrationView, { global: { plugins: [router] } })
     await flushPromises()
-    expect(tw.findAll('select')[2].element.value).toBe('77')
-    await tw.find('form').trigger('submit')
+
+    // Preselected slot banner appears on step 1
+    expect(tw.text()).toContain('Slot Terpilih')
+    expect(tw.text()).toContain('Bandung')
+
+    // Step 1 -> Step 2
+    const step1Inputs = tw.findAll('input[type="text"]')
+    await step1Inputs[0].setValue('Raka')
+    await step1Inputs[1].setValue('SDN 035 Soka')
+    await tw.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    // Step 2: slot 77 is preselected -> Step 3
+    expect(tw.find('input[type="radio"]:checked').element.value).toBe('77')
+    await tw.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    // Step 3: Parent info -> Step 4
+    await tw.find('input[type="text"]').setValue('Ibu Raka')
+    await tw.find('input[type="email"]').setValue('ibu@example.com')
+    await tw.find('input[type="tel"]').setValue('081234567890')
+    await tw.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    // Step 4: Consent & submit
+    await tw.find('input[type="checkbox"]').setValue(true)
+    await tw.find('form').trigger('submit.prevent')
     await flushPromises()
     expect(tw.text()).toContain('Simpan ke Kalender (.ics)')
   })

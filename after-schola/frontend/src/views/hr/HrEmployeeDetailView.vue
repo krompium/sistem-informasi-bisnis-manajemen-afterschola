@@ -1,5 +1,5 @@
 <script setup>
-// HR Employee Detail: profile summary, Edit Profile (PTKP/NIK/NPWP/bank/status), Assign Shift, Contracts & Private Documents.
+// HR Employee Detail: complete Edit Profile (PTKP/NIK/NPWP/bank/manager/emergency/address/shift/status), Contracts & Private Documents.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import api from '@/lib/api'
@@ -7,6 +7,9 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { confirmDialog, toast } from '@/lib/feedback'
 import { formatDateShort, formatRupiah, todayWib, unwrap } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
+import BankSelect from '@/components/BankSelect.vue'
+import IdNumberInput from '@/components/IdNumberInput.vue'
+import PhoneInput from '@/components/PhoneInput.vue'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -35,6 +38,8 @@ const docForm = reactive({ category: 'ktp', title: '', expires_at: '', file: nul
 const savingDoc = ref(false)
 const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant bg-white px-3 py-1.5 text-sm text-on-surface'
 const filteredPositions = computed(() => options.positions.filter((p) => !editForm.department_id || Number(p.department_id) === Number(editForm.department_id)))
+const availableManagers = computed(() => (options.managers || []).filter((m) => Number(m.id) !== Number(employee.value?.user_id)))
+const isOffboardingStatus = computed(() => ['resign', 'terminated'].includes(editForm.employment_status))
 
 async function load() {
   loading.value = true
@@ -45,12 +50,25 @@ async function load() {
     employee.value = e
     Object.assign(options, optRes.data.data || {})
     Object.assign(editForm, {
-      branch_id: e.branch?.id || '', department_id: e.department?.id || '', job_position_id: e.job_position?.id || '',
-      manager_id: e.manager?.id || '', work_shift_id: e.work_shift_id || '',
-      employee_code: e.employee_code || '', employment_type: e.employment_type || 'pkwt', employment_status: e.employment_status || 'aktif',
-      join_date: e.join_date || '', end_date: e.end_date || '', nik: e.nik || '', npwp: e.npwp || '', ptkp_status: e.ptkp_status || 'TK/0',
-      bank_name: e.bank_name || '', bank_account_number: e.bank_account_number || '', bank_account_holder: e.bank_account_holder || '',
-      emergency_contact_name: e.emergency_contact_name || '', emergency_contact_phone: e.emergency_contact_phone || '', address: e.address || '',
+      branch_id: e.branch?.id || '',
+      department_id: e.department?.id || '',
+      job_position_id: e.job_position?.id || '',
+      manager_id: e.manager?.id || '',
+      work_shift_id: e.work_shift_id || e.work_shift?.id || '',
+      employee_code: e.employee_code || '',
+      employment_type: e.employment_type || 'pkwt',
+      employment_status: e.employment_status || 'aktif',
+      join_date: e.join_date || '',
+      end_date: e.end_date || '',
+      nik: e.nik || '',
+      npwp: e.npwp || '',
+      ptkp_status: e.ptkp_status || 'TK/0',
+      bank_name: e.bank_name || '',
+      bank_account_number: e.bank_account_number || '',
+      bank_account_holder: e.bank_account_holder || '',
+      emergency_contact_name: e.emergency_contact_name || '',
+      emergency_contact_phone: e.emergency_contact_phone || '',
+      address: e.address || '',
     })
     api.get('/hr/shifts').then((s) => (options.shifts = unwrap(s.data))).catch(() => {})
   } catch (err) {
@@ -186,7 +204,7 @@ onMounted(load)
         <div class="grid gap-3 pt-2 text-xs sm:grid-cols-3">
           <div class="rounded-xl bg-surface-container-low p-3"><b class="block text-on-surface">Pajak &amp; Identitas</b>PTKP {{ employee.ptkp_status }} • NIK: {{ employee.nik || '-' }}<br />NPWP: {{ employee.npwp || '-' }}</div>
           <div class="rounded-xl bg-surface-container-low p-3"><b class="block text-on-surface">Rekening Payroll</b>{{ employee.bank_name || '-' }} {{ employee.bank_account_number || '' }}<br />a.n. {{ employee.bank_account_holder || '-' }}</div>
-          <div class="rounded-xl bg-surface-container-low p-3"><b class="block text-on-surface">Kontak &amp; Bergabung</b>{{ employee.user?.email }}<br />Masuk {{ formatDateShort(employee.join_date) }}</div>
+          <div class="rounded-xl bg-surface-container-low p-3"><b class="block text-on-surface">Kontak, Shift &amp; Atasan</b>{{ employee.user?.email }} • Shift: {{ employee.work_shift ? employee.work_shift.name : 'Fleksibel' }}<br />Masuk {{ formatDateShort(employee.join_date) }}<template v-if="employee.manager"> • Atasan: {{ employee.manager.name }}</template></div>
         </div>
       </section>
 
@@ -245,20 +263,29 @@ onMounted(load)
       <!-- Tab Edit Profil & Penugasan Shift -->
       <section v-if="tab === 'edit'" class="rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
         <form class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="saveProfile">
+          <div v-if="isOffboardingStatus" class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900 sm:col-span-2" role="alert">
+            <b>Peringatan Offboarding Otomatis:</b> Menyimpan status <b>{{ editForm.employment_status.toUpperCase() }}</b> akan otomatis menonaktifkan akun login dan mencabut seluruh sesi aktif karyawan ini.
+          </div>
+
           <label class="text-xs font-semibold">NIP / Kode Karyawan (Otomatis — ubah manual khusus Management)<input v-model="editForm.employee_code" :readonly="!auth.isManagement" required :class="inputCls + (!auth.isManagement ? ' bg-stone-100 text-stone-500' : '')" /></label>
           <label class="text-xs font-semibold">Cabang<select v-model="editForm.branch_id" required :class="inputCls"><option v-for="b in options.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
           <label class="text-xs font-semibold">Departemen<select v-model="editForm.department_id" :class="inputCls" @change="editForm.job_position_id = ''"><option value="">Belum ditetapkan</option><option v-for="d in options.departments" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
           <label class="text-xs font-semibold">Jabatan<select v-model="editForm.job_position_id" :class="inputCls"><option value="">Belum ditetapkan</option><option v-for="p in filteredPositions" :key="p.id" :value="p.id">{{ p.title }}</option></select></label>
+          <label class="text-xs font-semibold">Atasan Langsung (Manager)<select v-model="editForm.manager_id" :class="inputCls"><option value="">Belum ditetapkan</option><option v-for="m in availableManagers" :key="m.id" :value="m.id">{{ m.name }}</option></select></label>
           <label class="text-xs font-semibold">Shift Kerja<select v-model="editForm.work_shift_id" :class="inputCls"><option value="">Fleksibel / Tanpa Shift</option><option v-for="s in options.shifts" :key="s.id" :value="s.id">{{ s.name }} ({{ s.start_time }}–{{ s.end_time }})</option></select></label>
           <label class="text-xs font-semibold">Tipe Kerja<select v-model="editForm.employment_type" :class="inputCls"><option value="pkwt">PKWT</option><option value="pkwtt">PKWTT</option><option value="mitra_trainer">Mitra Trainer</option></select></label>
           <label class="text-xs font-semibold">Status Kerja<select v-model="editForm.employment_status" :class="inputCls"><option value="aktif">Aktif</option><option value="probation">Probation</option><option value="cuti_panjang">Cuti Panjang</option><option value="resign">Resign</option><option value="terminated">Terminated</option></select></label>
-          <label class="text-xs font-semibold">Status PTKP (PPh 21)<select v-model="editForm.ptkp_status" :class="inputCls"><option v-for="s in options.ptkp_statuses.length ? options.ptkp_statuses : ['TK/0','TK/1','TK/2','TK/3','K/0','K/1','K/2','K/3']" :key="s" :value="s">{{ s }}</option></select></label>
-          <label class="text-xs font-semibold">NIK (KTP)<input v-model="editForm.nik" :class="inputCls" /></label>
-          <label class="text-xs font-semibold">NPWP<input v-model="editForm.npwp" :class="inputCls" /></label>
-          <label class="text-xs font-semibold">Nama Bank<input v-model="editForm.bank_name" :class="inputCls" /></label>
-          <label class="text-xs font-semibold">No. Rekening<input v-model="editForm.bank_account_number" :class="inputCls" /></label>
-          <label class="text-xs font-semibold">Pemilik Rekening<input v-model="editForm.bank_account_holder" :class="inputCls" /></label>
           <label class="text-xs font-semibold">Tanggal Masuk<input v-model="editForm.join_date" type="date" required :class="inputCls" /></label>
+          <label class="text-xs font-semibold">Tanggal Berakhir / Resign (Opsional)<input v-model="editForm.end_date" type="date" :class="inputCls" /></label>
+          <label class="text-xs font-semibold">Status PTKP (PPh 21)<select v-model="editForm.ptkp_status" :class="inputCls"><option v-for="s in options.ptkp_statuses.length ? options.ptkp_statuses : ['TK/0','TK/1','TK/2','TK/3','K/0','K/1','K/2','K/3']" :key="s" :value="s">{{ s }}</option></select></label>
+          <div class="flex flex-col gap-1 text-xs font-semibold"><span>NIK (KTP 16 Digit)</span><IdNumberInput v-model="editForm.nik" kind="nik" /></div>
+          <div class="flex flex-col gap-1 text-xs font-semibold"><span>NPWP (Coretax 16 Digit)</span><IdNumberInput v-model="editForm.npwp" kind="npwp" :sync-nik-value="editForm.nik" /></div>
+          <div class="flex flex-col gap-1 text-xs font-semibold"><span>Nama Bank (Indonesia)</span><BankSelect v-model="editForm.bank_name" /></div>
+          <label class="text-xs font-semibold">No. Rekening<input v-model="editForm.bank_account_number" maxlength="50" :class="inputCls" /></label>
+          <label class="text-xs font-semibold">Pemilik Rekening<input v-model="editForm.bank_account_holder" maxlength="120" :class="inputCls" /></label>
+          <label class="text-xs font-semibold">Nama Kontak Darurat<input v-model="editForm.emergency_contact_name" maxlength="120" placeholder="Keluarga terdekat" :class="inputCls" /></label>
+          <div class="flex flex-col gap-1 text-xs font-semibold"><span>Nomor HP Kontak Darurat</span><PhoneInput v-model="editForm.emergency_contact_phone" /></div>
+          <label class="text-xs font-semibold sm:col-span-2">Alamat Domisili<textarea v-model="editForm.address" rows="2" maxlength="1000" placeholder="Alamat lengkap sesuai domisili saat ini" :class="inputCls"></textarea></label>
           <div class="sm:col-span-2"><button type="submit" :disabled="savingProfile" class="min-h-[44px] rounded-xl bg-primary-container px-6 text-sm font-bold text-on-primary disabled:opacity-60">{{ savingProfile ? 'Menyimpan…' : 'Simpan Perubahan Profil & Shift' }}</button></div>
         </form>
       </section>

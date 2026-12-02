@@ -10,6 +10,7 @@ import { formatDate, formatRupiah, todayWib, unwrap } from '@/lib/format'
 const auth = useAuthStore()
 const loading = ref(true)
 const rows = ref([])
+const allowPartialRefund = ref(true)
 const search = ref('')
 const status = ref('')
 const busyId = ref(null)
@@ -67,6 +68,7 @@ async function load() {
       params: { status: status.value || undefined, q: search.value || undefined, per_page: 100 },
     })
     rows.value = unwrap(data)
+    if (typeof data?.meta?.allow_partial_refund === 'boolean') allowPartialRefund.value = data.meta.allow_partial_refund
   } catch (err) {
     toast.error(errMsg(err, 'Gagal memuat invoice.'))
   } finally {
@@ -113,17 +115,17 @@ async function confirmPayment(p) {
   }
 }
 
-const refundModal = reactive({ open: false, inv: null, amount: 0, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
+const refundModal = reactive({ open: false, inv: null, amount: 0, max: 0, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
 function openRefund(inv) {
   const remaining = Math.max(0, Number(inv.amount || 0) - Number(inv.refunded_amount || 0))
-  Object.assign(refundModal, { open: true, inv, amount: remaining, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
+  Object.assign(refundModal, { open: true, inv, amount: remaining, max: remaining, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
 }
 async function submitRefund() {
   refundModal.saving = true
   refundModal.error = ''
   try {
-    await api.post(`/invoices/${refundModal.inv.id}/refund`, {
-      amount: Number(refundModal.amount),
+    await api.post('/invoices/' + refundModal.inv.id + '/refund', {
+      amount: allowPartialRefund.value ? Number(refundModal.amount) : Number(refundModal.max),
       method: refundModal.method,
       reference_no: refundModal.reference_no.trim() || null,
       reason: refundModal.reason.trim(),
@@ -268,6 +270,14 @@ onMounted(load)
           </div>
         </div>
 
+        <div v-if="(inv.refunds || []).length" class="flex flex-col gap-1 rounded-xl border border-purple-200 bg-purple-50/70 p-3 text-xs text-purple-950">
+          <b class="text-[11px] uppercase tracking-wider text-purple-800">Riwayat Pengembalian Dana (Credit Note)</b>
+          <div v-for="rf in inv.refunds" :key="rf.id" class="flex flex-wrap items-center justify-between gap-2">
+            <span><b>{{ formatRupiah(rf.amount) }}</b> via {{ methodLabel(rf.method) }}<template v-if="rf.reference_no"> (Ref: {{ rf.reference_no }})</template> — {{ rf.reason }}</span>
+            <span class="text-purple-700">{{ formatDate(rf.refunded_at) }}</span>
+          </div>
+        </div>
+
         <div v-if="inv.status === 'paid'" class="flex flex-wrap gap-space-xs">
           <button
             class="rounded-xl border border-outline-variant px-space-md py-2 font-label-lg text-label-lg text-on-surface transition-all hover:bg-surface-container-low disabled:opacity-60"
@@ -331,8 +341,11 @@ onMounted(load)
           <p class="text-xs text-on-surface-variant">{{ refundModal.inv?.number }} • {{ refundModal.inv?.student_name }}</p>
         </div>
         <div class="flex flex-col gap-space-sm p-space-lg">
-          <label :class="labelCls">Nominal Refund (Rp)</label>
-          <input v-model.number="refundModal.amount" type="number" min="1000" required :class="inputCls" />
+          <p v-if="!allowPartialRefund" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Kebijakan lembaga mewajibkan <b>Refund Penuh</b> sebesar {{ formatRupiah(refundModal.max) }}.
+          </p>
+          <label :class="labelCls">Nominal Refund (Rp) — Maks. {{ formatRupiah(refundModal.max) }}</label>
+          <input v-model.number="refundModal.amount" type="number" min="1000" :max="refundModal.max" :readonly="!allowPartialRefund" required :class="inputCls" />
           <label :class="labelCls">Metode Pengembalian</label>
           <select v-model="refundModal.method" :class="inputCls"><option value="transfer">Transfer Bank</option><option value="tunai">Tunai</option><option value="midtrans">Midtrans</option></select>
           <label :class="labelCls">No. Referensi Transfer (opsional)</label>

@@ -1,12 +1,13 @@
 <script setup>
-// Cloudflare Turnstile anti-bot widget: silent mock badge locally, live widget auto-loaded when TURNSTILE_MODE=live.
-// Tokens are single-use: the parent form must call reset() (via a template ref) after any failed submit.
+// Cloudflare Turnstile anti-bot widget:
+// - Never silently emits a mock token when /public/auth-config fails.
+// - Tokens are single-use: parent form must call reset() after any failed submit.
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '@/lib/api'
 
 const emit = defineEmits(['update:modelValue'])
 const container = ref(null)
-const mode = ref('mock')
+const mode = ref('loading') // 'loading' | 'live' | 'mock' | 'error'
 const siteKey = ref('')
 const loadError = ref('')
 let widgetId = null
@@ -19,8 +20,8 @@ function loadTurnstileScript() {
     if (window.turnstile) return resolve(window.turnstile)
     const existing = document.querySelector('script[data-turnstile-sdk]')
     if (existing) {
-      existing.addEventListener('load', () => resolve(window.turnstile))
-      existing.addEventListener('error', reject)
+      existing.addEventListener('load', () => resolve(window.turnstile), { once: true })
+      existing.addEventListener('error', reject, { once: true })
       return
     }
     const s = document.createElement('script')
@@ -34,25 +35,30 @@ function loadTurnstileScript() {
   })
 }
 
-onMounted(async () => {
+async function initTurnstile() {
+  mode.value = 'loading'
+  loadError.value = ''
   let config
   try {
     const { data } = await api.get('/public/auth-config')
     config = data.data || {}
   } catch {
-    // Config unreachable: fall back to the mock badge (backend in mock mode accepts it; live mode will reject and say so).
+    mode.value = 'error'
+    loadError.value = 'Gagal menghubungi server untuk verifikasi anti-bot. Pastikan API aktif lalu muat ulang.'
+    emit('update:modelValue', '')
+    return
+  }
+
+  const serverMode = config.turnstile_mode || 'mock'
+  siteKey.value = (config.turnstile_site_key || '').trim()
+
+  if (serverMode !== 'live' || !siteKey.value) {
+    mode.value = 'mock'
     emit('update:modelValue', MOCK_TOKEN)
     return
   }
 
-  mode.value = config.turnstile_mode || 'mock'
-  siteKey.value = config.turnstile_site_key || ''
-  if (mode.value !== 'live' || !siteKey.value) {
-    emit('update:modelValue', MOCK_TOKEN)
-    return
-  }
-
-  // Live: the container only exists after Vue re-renders for mode === 'live'.
+  mode.value = 'live'
   emit('update:modelValue', '')
   await nextTick()
   try {
@@ -67,9 +73,10 @@ onMounted(async () => {
   } catch {
     loadError.value = 'Verifikasi anti-bot gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.'
   }
-})
+}
 
-/** Get a fresh token after a submit attempt (Turnstile tokens can only be verified once). */
+onMounted(initTurnstile)
+
 function reset() {
   if (mode.value !== 'live') return
   emit('update:modelValue', '')
@@ -91,6 +98,15 @@ onBeforeUnmount(() => {
   <div v-if="mode === 'live' && siteKey">
     <div ref="container" class="my-1"></div>
     <p v-if="loadError" class="text-xs text-red-600">{{ loadError }}</p>
+  </div>
+  <div v-else-if="mode === 'error'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+    <span>{{ loadError }}</span>
+    <button type="button" class="rounded-full bg-white px-3 py-1 font-semibold text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100" @click="initTurnstile">
+      Coba Lagi
+    </button>
+  </div>
+  <div v-else-if="mode === 'loading'" class="text-[11px] text-slate-400">
+    Memuat verifikasi keamanan…
   </div>
   <div v-else class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
     <span class="material-symbols-outlined text-[15px] text-emerald-500" aria-hidden="true">verified_user</span>

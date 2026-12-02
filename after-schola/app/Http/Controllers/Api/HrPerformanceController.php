@@ -54,7 +54,7 @@ class HrPerformanceController extends Controller
         $data = $request->validate([
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
             'job_position_id' => ['nullable', 'integer', Rule::exists('job_positions', 'id')],
-            'code' => ['required', 'string', 'max:25', Rule::unique('kpi_templates', 'code')->ignore($template->id)],
+            'code' => ['nullable', 'string', 'max:25', Rule::unique('kpi_templates', 'code')->ignore($template->id)],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
             'weight_percent' => ['required', 'integer', 'min:1', 'max:100'],
@@ -63,6 +63,11 @@ class HrPerformanceController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        if (blank($data['code'] ?? null) || ! $request->user()->hasRole('management')) {
+            $data['code'] = $template->code;
+        } else {
+            $data['code'] = strtoupper(trim((string) $data['code']));
+        }
         $template->update($data);
 
         return new KpiTemplateResource($template->fresh()->load(['department:id,name', 'jobPosition:id,title']));

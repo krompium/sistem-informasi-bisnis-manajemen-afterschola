@@ -215,12 +215,15 @@ onMounted(load)
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                   <a v-if="m.material_url" :href="m.material_url" target="_blank" rel="noopener" class="rounded-full bg-[#0B2A5B] px-3 py-1 text-xs font-bold text-white">Buka Materi</a>
+                  <a v-if="m.video_url" :href="m.video_url" target="_blank" rel="noopener" class="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700">🎬 Video</a>
                   <a v-if="m.slide_pdf_url" :href="m.slide_pdf_url" target="_blank" rel="noopener" class="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-bold text-slate-700">📄 Slide PDF</a>
+                  <a v-if="m.starter_file_url" :href="m.starter_file_url" target="_blank" rel="noopener" class="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">📦 Starter Kit</a>
                 </div>
               </div>
               <p v-if="m.assignment_prompt" class="rounded-xl bg-amber-100/70 p-3 text-xs text-amber-950"><b>Misi Proyekmu:</b> {{ m.assignment_prompt }}</p>
               <div v-if="m.submission" class="rounded-xl bg-white p-3 text-xs shadow-2xs">
-                <p v-if="m.submission.score !== null && m.submission.score !== undefined" class="font-extrabold text-emerald-700">🏆 Nilai Kamu: {{ m.submission.score }}/100 — {{ m.submission.trainer_feedback }}</p>
+                <p v-if="m.submission.status === 'needs_revision'" class="font-extrabold text-amber-800">🛠️ Perlu Revisi dari Kak Trainer: {{ m.submission.trainer_feedback }}</p>
+                <p v-else-if="m.submission.score !== null && m.submission.score !== undefined" class="font-extrabold text-emerald-700">🏆 Nilai Kamu: {{ m.submission.score }}/100 — {{ m.submission.trainer_feedback }}</p>
                 <p v-else class="font-bold text-blue-700">🚀 Karyamu sudah terkirim dan sedang diperiksa Kak Trainer!</p>
                 <a v-if="m.submission.attachment_url" :href="m.submission.attachment_url" target="_blank" rel="noopener" class="mt-1 inline-block font-bold text-blue-700 underline">Lihat Lampiran Tugas</a>
               </div>

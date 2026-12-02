@@ -8,19 +8,21 @@
         body { font-size: 10.5px; color: #182235; margin: 12px; }
         .kop { border-bottom: 2px solid {{ $primary }}; padding-bottom: 8px; margin-bottom: 12px; }
         .kop-tbl { width: 100%; border-collapse: collapse; }
-        .logo { max-height: 38px; max-width: 100px; }
+        .logo { max-height: 38px; max-width: 110px; width: auto; }
         .brand { font-size: 16px; font-weight: bold; color: {{ $primary }}; }
         .sub { font-size: 9.5px; color: #475569; }
         .lunas-badge { display: inline-block; background: #059669; color: #fff; font-weight: bold; font-size: 11px; padding: 4px 12px; border-radius: 4px; }
-        h2 { font-size: 13px; text-align: center; color: {{ $primary }}; margin: 0 0 10px; }
+        h2 { font-size: 13px; text-align: center; color: {{ $primary }}; margin: 0 0 2px; }
+        .doc-sub { font-size: 9px; text-align: center; color: #64748b; margin: 0 0 10px; }
         table.rows { width: 100%; border-collapse: collapse; }
         table.rows td { padding: 3.5px 4px; vertical-align: top; }
         table.rows td.label { width: 32%; color: #475569; }
         .amount-box { margin-top: 10px; padding: 8px 10px; border: 1.5px solid {{ $primary }}; background: #f8fafc; }
-        .sig-tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
-        .sig-img { height: 44px; width: auto; display: block; margin: 0 auto 2px; }
-        .stamp-img { height: 54px; width: auto; }
-        .muted { color: #64748b; font-size: 8.5px; margin-top: 8px; }
+        .sig-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 14px; }
+        .sig-tbl td { vertical-align: bottom; padding: 2px 4px; }
+        .sig-img { max-height: 46px; max-width: 125px; width: auto; height: auto; display: block; margin: 0 auto 3px; }
+        .stamp-img { max-height: 56px; max-width: 82px; width: auto; height: auto; display: block; margin: 0 auto; }
+        .muted { color: #64748b; font-size: 8.5px; margin-top: 6px; line-height: 1.35; }
     </style>
 </head>
 <body>
@@ -38,6 +40,7 @@
     </div>
 
     <h2>{{ $template->title ?? 'KUITANSI PEMBAYARAN' }}</h2>
+    @if(!empty($template->subtitle))<div class="doc-sub">{{ $template->subtitle }}</div>@endif
 
     <table class="rows">
         <tr><td class="label">Nomor invoice</td><td><strong>{{ $invoice->number }}</strong></td></tr>
@@ -57,15 +60,15 @@
 
     <table class="sig-tbl">
         <tr>
-            <td style="width:65%; vertical-align:bottom;">
+            <td style="width:58%;">
                 <div class="muted">{{ $template->footer_note ?? 'Kuitansi ini sah sebagai bukti pembayaran resmi.' }}</div>
                 @if(!empty($refundPolicy))<div class="muted">{{ $refundPolicy }}</div>@endif
             </td>
-            <td style="width:13%; text-align:right; vertical-align:bottom;">
-                @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" height="54" class="stamp-img" alt="Stempel" />@endif
+            <td style="width:16%; text-align:center;">
+                @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" class="stamp-img" alt="Stempel" />@endif
             </td>
-            <td style="width:24%; text-align:center; vertical-align:bottom; font-size:9px;">
-                @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" height="44" class="sig-img" alt="TTD" />@endif
+            <td style="width:26%; text-align:center; font-size:9px;">
+                @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" class="sig-img" alt="TTD" />@else<div style="height:36px;"></div>@endif
                 <div style="border-top:1px solid #94a3b8; margin:3px 6px;"></div>
                 <strong>{{ $template->signatory_1_name ?? 'Tim Keuangan' }}</strong><br />{{ $template->signatory_1_role ?? 'Finance' }}
             </td>

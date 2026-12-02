@@ -127,12 +127,20 @@ onMounted(async () => {
           </div>
         </section>
 
-        <RouterLink
-          :to="{ name: 'public.trial-registration', query: { program: program.id } }"
-          class="inline-flex min-h-[48px] items-center justify-center rounded-full bg-brandSun px-7 py-3 font-bold text-brandDeepNavy shadow-lg hover:bg-brandSunDark"
-        >
-          Daftar Trial Gratis
-        </RouterLink>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <RouterLink
+            :to="{ name: 'public.trial-registration', query: { program: program.id } }"
+            class="inline-flex min-h-[48px] items-center justify-center rounded-full bg-brandSun px-6 py-3 text-sm font-bold text-brandDeepNavy shadow-lg hover:bg-brandSunDark"
+          >
+            Daftar Trial Gratis
+          </RouterLink>
+          <RouterLink
+            :to="{ name: 'public.direct-enrollment', query: { program: program.id } }"
+            class="inline-flex min-h-[48px] items-center justify-center rounded-full bg-brandNavy px-6 py-3 text-sm font-bold text-white shadow-lg hover:bg-brandBlue"
+          >
+            Daftar Langsung &amp; Bayar Instan
+          </RouterLink>
+        </div>
       </article>
     </main>
   </div>

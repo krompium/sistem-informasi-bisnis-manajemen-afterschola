@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { unwrap } from '@/lib/format'
 import AssetDropzone from '@/components/AssetDropzone.vue'
 import SlideOverDrawer from '@/components/SlideOverDrawer.vue'
+import PhoneInput from '@/components/PhoneInput.vue'
 
 const auth = useAuthStore()
 const loading = ref(true)
@@ -150,7 +151,7 @@ onMounted(load)
         <label class="font-bold">Alamat Lengkap<textarea v-model="form.address" rows="2" :class="inputCls"></textarea></label>
         <label class="font-bold">Jam Operasional<input v-model="form.operating_hours" placeholder="Selasa-Minggu, 09:00-18:00 WIB" :class="inputCls" /></label>
         <label class="font-bold">Link Google Maps<input v-model="form.maps_url" type="url" placeholder="https://maps.google.com/..." :class="inputCls" /></label>
-        <label class="font-bold">WhatsApp Cabang<input v-model="form.whatsapp_number" placeholder="628xxxxxxxx" :class="inputCls" /></label>
+        <div class="flex flex-col gap-1"><span class="font-bold">WhatsApp Cabang</span><PhoneInput v-model="form.whatsapp_number" /></div>
         <button type="submit" :disabled="saving" class="min-h-[44px] rounded-xl brand-bg-primary text-sm font-bold text-white disabled:opacity-60">{{ saving ? 'Menyimpan…' : 'Simpan Cabang' }}</button>
       </form>
     </SlideOverDrawer>

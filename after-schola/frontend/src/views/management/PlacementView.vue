@@ -87,9 +87,10 @@ async function submit() {
       class_group_id: selectedId.value,
       level_override_reason: needsOverride.value ? overrideReason.value : undefined,
     })
-    notice.value = `${target.value.student_name} ditempatkan di ${selected.value.name}.`
+    notice.value = target.value.student_name + ' ditempatkan di ' + selected.value.name + '.'
     target.value = null
     await load()
+    if (activeEnrollments.value.length) await loadActiveEnrollments()
   } catch (err) {
     formError.value = apiErrorMessage(err, 'Gagal menempatkan siswa.')
   } finally {
@@ -156,8 +157,10 @@ async function submitTransfer() {
   }
 }
 
-watch(activeTab, (tab) => {
-  if (tab === 'active' && !activeEnrollments.value.length) loadActiveEnrollments()
+watch(activeTab, async (tab) => {
+  if (tab === 'active') {
+    await loadActiveEnrollments()
+  }
 })
 
 watch(filters, load)

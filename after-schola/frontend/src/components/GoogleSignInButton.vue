@@ -1,7 +1,8 @@
 <script setup>
-// Commercial Google Sign-In button:
-// - Live mode: loads official Google Identity Services & renders official renderButton() (100% reliable on localhost & prod).
-// - Mock mode: preserves safe local Gmail simulator modal (100% compatible with Vitest & offline demos).
+// Strict Google Sign-In button:
+// - Starts in 'loading' state and NEVER falls back to mock mode on API or SDK errors.
+// - Live mode: loads official Google Identity Services & renders renderButton().
+// - Mock mode: active ONLY when backend explicitly returns google_mode === 'mock'.
 import { nextTick, onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -11,12 +12,13 @@ const props = defineProps({ label: { type: String, default: 'Lanjutkan dengan Go
 const emit = defineEmits(['success', 'error'])
 
 const auth = useAuthStore()
-const mode = ref('mock')
+const status = ref('loading') // 'loading' | 'live' | 'mock' | 'error'
 const clientId = ref('')
 const liveBtnHost = ref(null)
 const liveRendered = ref(false)
 const modalOpen = ref(false)
 const busy = ref(false)
+const configError = ref('')
 const localError = ref('')
 const mockForm = reactive({ mock_email: '', mock_name: '' })
 
@@ -26,8 +28,8 @@ function ensureGoogleScript() {
     if (window.google?.accounts?.id) return resolve(window.google)
     const existing = document.querySelector('script[data-google-gsi]')
     if (existing) {
-      existing.addEventListener('load', () => resolve(window.google))
-      existing.addEventListener('error', reject)
+      existing.addEventListener('load', () => resolve(window.google), { once: true })
+      existing.addEventListener('error', reject, { once: true })
       return
     }
     const s = document.createElement('script')
@@ -42,11 +44,15 @@ function ensureGoogleScript() {
 }
 
 async function mountLiveGoogleButton() {
-  if (typeof window === 'undefined' || mode.value !== 'live' || !clientId.value) return
+  if (typeof window === 'undefined' || !clientId.value) return
+  liveRendered.value = false
+  configError.value = ''
   try {
     const g = await ensureGoogleScript()
     await nextTick()
-    if (!liveBtnHost.value || !g?.accounts?.id) return
+    if (!liveBtnHost.value || !g?.accounts?.id) {
+      throw new Error('gsi-host-unavailable')
+    }
     g.accounts.id.initialize({
       client_id: clientId.value,
       ux_mode: 'popup',
@@ -79,33 +85,46 @@ async function mountLiveGoogleButton() {
     liveRendered.value = true
   } catch {
     liveRendered.value = false
+    status.value = 'error'
+    configError.value = 'Gagal memuat tombol Google Sign-In. Pastikan koneksi internet aktif dan buka aplikasi melalui http://localhost:5173.'
   }
 }
 
-onMounted(async () => {
+async function loadAuthConfig() {
+  status.value = 'loading'
+  configError.value = ''
   try {
     const { data } = await api.get('/public/auth-config')
-    mode.value = data.data?.google_mode || 'mock'
-    clientId.value = data.data?.google_client_id || ''
-    if (mode.value === 'live' && clientId.value) {
-      await mountLiveGoogleButton()
-    }
-  } catch {
-    mode.value = 'mock'
-  }
-})
+    const cfg = data.data ?? {}
+    const serverMode = cfg.google_mode
+    clientId.value = (cfg.google_client_id || '').trim()
 
-async function handleFallbackClick() {
-  localError.value = ''
-  if (mode.value === 'live' && clientId.value) {
-    await mountLiveGoogleButton()
-    if (!liveRendered.value) {
-      emit('error', 'Gagal memuat tombol Google Sign-In. Pastikan koneksi internet aktif dan domain terdaftar di Google Cloud Console.')
+    if (serverMode === 'mock') {
+      status.value = 'mock'
+      return
     }
-    return
+
+    if (serverMode === 'live') {
+      if (!clientId.value) {
+        status.value = 'error'
+        configError.value = 'Google Sign-In mode live aktif, tetapi GOOGLE_CLIENT_ID belum diatur di server.'
+        return
+      }
+      status.value = 'live'
+      await nextTick()
+      await mountLiveGoogleButton()
+      return
+    }
+
+    status.value = 'error'
+    configError.value = 'Konfigurasi autentikasi Google dari server tidak dikenali.'
+  } catch (err) {
+    status.value = 'error'
+    configError.value = apiErrorMessage(err, 'Gagal memuat konfigurasi Google Sign-In dari server.')
   }
-  modalOpen.value = true
 }
+
+onMounted(loadAuthConfig)
 
 async function submitMockGoogle() {
   localError.value = ''
@@ -127,27 +146,47 @@ async function submitMockGoogle() {
 
 <template>
   <div>
-    <!-- Official Google Identity Services Button (Live Mode — works reliably on localhost & production) -->
-    <div v-if="mode === 'live' && clientId" class="flex flex-col items-center gap-1.5">
+    <!-- Loading state -->
+    <div
+      v-if="status === 'loading'"
+      class="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-medium text-slate-500"
+    >
+      <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
+      <span>Menyiapkan Google Sign-In…</span>
+    </div>
+
+    <!-- Live Google Identity Services button -->
+    <div v-else-if="status === 'live'" class="flex flex-col items-center gap-1.5">
       <div ref="liveBtnHost" class="flex min-h-[44px] w-full items-center justify-center"></div>
+      <p v-if="busy" class="text-xs font-medium text-blue-700">Memverifikasi akun Google Anda…</p>
+    </div>
+
+    <!-- Strict Error State (never silently opens Mock modal) -->
+    <div
+      v-else-if="status === 'error'"
+      class="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+      role="alert"
+    >
+      <div class="flex items-start gap-2">
+        <span class="material-symbols-outlined mt-0.5 text-[18px] text-amber-700" aria-hidden="true">warning</span>
+        <span>{{ configError }}</span>
+      </div>
       <button
-        v-if="!liveRendered"
         type="button"
-        :disabled="busy || auth.loading"
-        class="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-60"
-        @click="handleFallbackClick"
+        class="self-start rounded-full border border-amber-400 bg-white px-3.5 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
+        @click="loadAuthConfig"
       >
-        <span>{{ busy ? 'Memverifikasi Google…' : props.label }}</span>
+        Muat Ulang Google Sign-In
       </button>
     </div>
 
-    <!-- Mock Mode Button -->
+    <!-- Mock Mode Button (rendered strictly when backend reports google_mode=mock) -->
     <button
       v-else
       type="button"
       :disabled="busy || auth.loading"
       class="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-xs transition-all hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60"
-      @click="handleFallbackClick"
+      @click="modalOpen = true"
     >
       <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -158,8 +197,8 @@ async function submitMockGoogle() {
       <span>{{ props.label }}</span>
     </button>
 
-    <!-- Local Google Sign-In Simulator Modal (active when GOOGLE_AUTH_MODE=mock) -->
-    <div v-if="modalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/50 p-4 backdrop-blur-sm" @click.self="modalOpen = false">
+    <!-- Local Google Sign-In Simulator Modal (active ONLY when GOOGLE_AUTH_MODE=mock) -->
+    <div v-if="modalOpen && status === 'mock'" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2A5B]/50 p-4 backdrop-blur-sm" @click.self="modalOpen = false">
       <form class="flex w-full max-w-sm flex-col gap-3 rounded-3xl bg-white p-6 shadow-2xl" @submit.prevent="submitMockGoogle">
         <div class="flex items-start justify-between">
           <div>
@@ -168,7 +207,7 @@ async function submitMockGoogle() {
           </div>
           <button type="button" class="rounded-full p-1.5 text-slate-400 hover:bg-slate-100" @click="modalOpen = false"><span class="material-symbols-outlined text-[20px]">close</span></button>
         </div>
-        <p class="text-xs text-slate-500">Simulasi verifikasi instan akun Google. Akun baru otomatis dibuat sebagai <b>Orang Tua</b> dan langsung masuk Portal.</p>
+        <p class="text-xs text-slate-500">Simulasi verifikasi lokal akun Google. Akun baru otomatis dibuat sebagai <b>Orang Tua</b>.</p>
         <input v-model="mockForm.mock_email" type="email" required placeholder="namaanda@gmail.com" class="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm" />
         <input v-model="mockForm.mock_name" type="text" placeholder="Nama Lengkap (opsional)" class="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 text-sm" />
         <p v-if="localError" class="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{{ localError }}</p>

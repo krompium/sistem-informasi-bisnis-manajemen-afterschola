@@ -5,7 +5,12 @@ import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { formatDateShort, formatRupiah, todayWib, unwrap } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
+import BankSelect from '@/components/BankSelect.vue'
+import IdNumberInput from '@/components/IdNumberInput.vue'
 
+const auth = useAuthStore()
+const manualEmployeeCode = ref(false)
 const loading = ref(true)
 const error = ref('')
 const employees = ref([])
@@ -66,6 +71,7 @@ function openCreate() {
     employee_code: '', employment_type: 'pkwt', employment_status: 'aktif', join_date: today,
     nik: '', npwp: '', ptkp_status: 'TK/0', bank_name: '', bank_account_number: '', bank_account_holder: '',
   })
+  manualEmployeeCode.value = false
   formError.value = ''
   showForm.value = true
 }
@@ -76,6 +82,7 @@ async function submit() {
   try {
     await api.post('/hr/employees', {
       ...form,
+      employee_code: manualEmployeeCode.value && auth.isManagement ? form.employee_code.trim().toUpperCase() : '',
       user_id: Number(form.user_id),
       branch_id: Number(form.branch_id),
       department_id: form.department_id ? Number(form.department_id) : null,
@@ -208,7 +215,14 @@ onMounted(() => {
                 <option v-for="u in options.available_users" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NIP / Kode Karyawan (kosongkan = otomatis)</span><input v-model="form.employee_code" maxlength="30" placeholder="Otomatis dibuat sistem (EMP-...)" :class="inputCls" /></label>
+            <div class="flex flex-col gap-1 rounded-xl border border-stone-200 bg-[#FAF8F4] p-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-label-md text-xs font-semibold text-on-surface-variant">NIP / Kode Karyawan</span>
+                <label v-if="auth.isManagement" class="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-blue-700"><input v-model="manualEmployeeCode" type="checkbox" /> <span>Manual</span></label>
+              </div>
+              <input v-if="manualEmployeeCode && auth.isManagement" v-model="form.employee_code" maxlength="30" placeholder="mis. EMP-BDG-0099" class="uppercase" :class="inputCls" />
+              <span v-else class="text-[11px] font-medium text-emerald-700">✓ NIP dibuat otomatis oleh sistem</span>
+            </div>
             <label class="flex flex-col gap-1">
               <span class="font-label-md font-semibold text-on-surface-variant">Cabang Penempatan</span>
               <select v-model="form.branch_id" required :class="inputCls">
@@ -245,9 +259,9 @@ onMounted(() => {
               </select>
             </label>
             <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">Tanggal Bergabung</span><input v-model="form.join_date" type="date" required :class="inputCls" /></label>
-            <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NIK (KTP)</span><input v-model="form.nik" maxlength="32" :class="inputCls" /></label>
-            <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NPWP</span><input v-model="form.npwp" maxlength="32" :class="inputCls" /></label>
-            <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">Nama Bank</span><input v-model="form.bank_name" maxlength="60" placeholder="BCA / Mandiri / BRI" :class="inputCls" /></label>
+            <div class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NIK (KTP 16 Digit)</span><IdNumberInput v-model="form.nik" kind="nik" /></div>
+            <div class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">NPWP (Coretax 16 Digit)</span><IdNumberInput v-model="form.npwp" kind="npwp" :sync-nik-value="form.nik" /></div>
+            <div class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">Nama Bank (Indonesia)</span><BankSelect v-model="form.bank_name" /></div>
             <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">No. Rekening</span><input v-model="form.bank_account_number" maxlength="50" :class="inputCls" /></label>
             <label class="flex flex-col gap-1"><span class="font-label-md font-semibold text-on-surface-variant">Nama Pemilik Rekening</span><input v-model="form.bank_account_holder" maxlength="120" :class="inputCls" /></label>
           </div>

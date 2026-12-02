@@ -5,7 +5,10 @@ import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { formatDateShort, todayWib, unwrap } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
+const manualShiftCode = ref(false)
 const loading = ref(true)
 const error = ref('')
 const shifts = ref([])
@@ -41,7 +44,17 @@ async function load() {
 
 async function saveShift() {
   try {
-    await api.post('/hr/shifts', { ...shiftForm, branch_id: shiftForm.branch_id ? Number(shiftForm.branch_id) : null })
+    const payload = {
+      name: shiftForm.name.trim(),
+      start_time: shiftForm.start_time,
+      end_time: shiftForm.end_time,
+      late_tolerance_minutes: Number(shiftForm.late_tolerance_minutes || 0),
+      branch_id: shiftForm.branch_id ? Number(shiftForm.branch_id) : null,
+    }
+    if (manualShiftCode.value && auth.isManagement && shiftForm.code.trim()) {
+      payload.code = shiftForm.code.trim().toUpperCase()
+    }
+    await api.post('/hr/shifts', payload)
     Object.assign(shiftForm, { code: '', name: '' })
     toast.success('Shift kerja ditambahkan.')
     await load()
@@ -84,10 +97,14 @@ onMounted(load)
 
     <div class="grid grid-cols-1 gap-space-lg lg:grid-cols-2">
       <section class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
-        <h2 class="font-headline-sm font-bold text-on-surface">Master Shift Kerja</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-headline-sm font-bold text-on-surface">Master Shift Kerja</h2>
+          <label v-if="auth.isManagement" class="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-blue-700"><input v-model="manualShiftCode" type="checkbox" /> <span>Kode Manual (Management)</span></label>
+        </div>
         <form class="grid grid-cols-1 gap-space-xs sm:grid-cols-2" @submit.prevent="saveShift">
-          <input v-model="shiftForm.code" required placeholder="Kode (mis. PAGI)" :class="inputCls" />
-          <input v-model="shiftForm.name" required placeholder="Nama Shift" :class="inputCls" />
+          <input v-model="shiftForm.name" required placeholder="Nama Shift (mis. Shift Pagi)" class="sm:col-span-2" :class="inputCls" />
+          <input v-if="manualShiftCode && auth.isManagement" v-model="shiftForm.code" placeholder="Kode manual (kosongkan = SHF-01)" class="uppercase sm:col-span-2" :class="inputCls" />
+          <p v-else class="text-[11px] text-emerald-700 sm:col-span-2">✓ Kode shift dibuat otomatis oleh sistem.</p>
           <input v-model="shiftForm.start_time" type="time" required :class="inputCls" />
           <input v-model="shiftForm.end_time" type="time" required :class="inputCls" />
           <input v-model.number="shiftForm.late_tolerance_minutes" type="number" min="0" max="180" placeholder="Toleransi (menit)" :class="inputCls" />

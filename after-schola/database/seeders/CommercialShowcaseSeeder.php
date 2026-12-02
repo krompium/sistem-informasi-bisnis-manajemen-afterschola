@@ -58,6 +58,7 @@ use App\Support\PayrollCalculator;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -73,6 +74,9 @@ class CommercialShowcaseSeeder extends Seeder
     {
         if (Program::count() === 0 && class_exists(RegularDemoSeeder::class)) {
             $this->call(RegularDemoSeeder::class);
+        }
+        if (class_exists(ReferenceSchoolSeeder::class)) {
+            $this->call(ReferenceSchoolSeeder::class);
         }
 
         $tz = config('app.display_timezone', 'Asia/Jakarta');
@@ -1164,6 +1168,12 @@ class CommercialShowcaseSeeder extends Seeder
             );
         }
 
+        // ------------------------------------------------------------------
+        // 13. Non-Empty Real-Life Coverage (7 previously empty tables, live trial slots, & 6-Role Gmail Suite)
+        // ------------------------------------------------------------------
+        $this->seedSlice5RealLifeCoverage($bdg, $jkt, $today, $tz, $adminUser, $hrHq, $trainer1, $dev, $program, $activeEnrollment, $labBdg1, $proj1, $team, $deptAcad, $deptOps, $deptTech, $posTrnSr, $posCoord, $posHr, $posFin, $posOpsLead, $posDev, $shiftPagi, $shiftSiang, $annualLeave);
+        $this->seedSlice6SixProgramsAndRichGmail($bdg, $jkt, $today, $tz, $trainer1, $labBdg1, $activeEnrollment);
+
         // Real Gmail alias demo accounts (emails land directly in afterscholacreativor@gmail.com Inbox!)
         $demoGmail = trim((string) env('DEMO_GMAIL', 'afterscholacreativor@gmail.com'));
         if (str_contains($demoGmail, '@')) {
@@ -1173,7 +1183,8 @@ class CommercialShowcaseSeeder extends Seeder
 
             $liveParent = User::firstOrCreate(['email' => $liveParentEmail], [
                 'name' => 'Ibu Ratna (Live Gmail Ortu)',
-                'phone' => '081234560099',
+                'phone' => '+6281234560099',
+                'pdp_consented_at' => now(),
                 'password' => Hash::make('password'),
                 'is_active' => true,
             ]);
@@ -1248,6 +1259,533 @@ class CommercialShowcaseSeeder extends Seeder
                     'rating' => 5,
                     'notes' => 'Siap 1-Klik Hire saat Live Demo!',
                     'reviewed_by' => $hrHq->id,
+                ]
+            );
+        }
+    }
+
+
+    /**
+     * Guarantee zero empty operational tables, live bookable trial slots on current date,
+     * and complete 6-role Gmail alias accounts ready for Google Sign-In & SMTP testing.
+     */
+    private function seedSlice5RealLifeCoverage(
+        Branch $bdg,
+        Branch $jkt,
+        Carbon $today,
+        string $tz,
+        User $adminUser,
+        User $hrHq,
+        ?User $trainer1,
+        User $dev,
+        ?Program $program,
+        ?Enrollment $activeEnrollment,
+        BranchRoom $labBdg1,
+        Project $proj1,
+        Team $team,
+        Department $deptAcad,
+        Department $deptOps,
+        Department $deptTech,
+        JobPosition $posTrnSr,
+        JobPosition $posCoord,
+        JobPosition $posHr,
+        JobPosition $posFin,
+        JobPosition $posOpsLead,
+        JobPosition $posDev,
+        WorkShift $shiftPagi,
+        WorkShift $shiftSiang,
+        LeaveType $annualLeave
+    ): void {
+        $year = (int) $today->format('Y');
+        $nowTs = now();
+
+        // A. Ensure bookable TrialSlots exist in the near future for all active programs (wizard /daftar-trial always alive)
+        $activePrograms = Program::where('is_active', true)->orderBy('id')->take(4)->get();
+        if ($trainer1) {
+            foreach ($activePrograms as $pIdx => $prog) {
+                $openCount = \App\Models\TrialSlot::bookable()->where('program_id', $prog->id)->count();
+                if ($openCount < 2) {
+                    foreach ([[2 + $pIdx, '10:00', $bdg->id], [5 + $pIdx, '14:00', $jkt->id]] as [$dayOff, $hhmm, $brId]) {
+                        $startsAt = Carbon::parse($today->copy()->addDays($dayOff)->toDateString().' '.$hhmm, $tz);
+                        $exists = \App\Models\TrialSlot::where('program_id', $prog->id)
+                            ->where('branch_id', $brId)
+                            ->where('starts_at', $startsAt)
+                            ->exists();
+                        if (! $exists) {
+                            \App\Models\TrialSlot::create([
+                                'branch_id' => $brId,
+                                'program_id' => $prog->id,
+                                'trainer_id' => $trainer1->id,
+                                'starts_at' => $startsAt,
+                                'capacity' => 8,
+                                'is_open' => true,
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+
+        // B. Populate Partner School Classrooms (classrooms) & Expo Reports (expo_reports)
+        $school = \App\Models\School::firstOrCreate(
+            ['name' => 'SD Salman Al Farisi Bandung'],
+            ['address' => 'Jl. Tubagus Ismail VIII, Bandung', 'pic_name' => 'Ibu Ratna', 'pic_phone' => '+6281277766655']
+        );
+        foreach ([['Kelas Ekskul Coding A', 'Beginner'], ['Kelas Ekskul Coding B', 'Intermediate'], ['Kelas Robotika Junior', 'Explorer']] as [$cName, $cLevel]) {
+            if (! DB::table('classrooms')->where('school_id', $school->id)->where('name', $cName)->exists()) {
+                DB::table('classrooms')->insert([
+                    'school_id' => $school->id,
+                    'name' => $cName,
+                    'level' => $cLevel,
+                    'is_active' => true,
+                    'created_at' => $nowTs,
+                    'updated_at' => $nowTs,
+                ]);
+            }
+        }
+
+        if ($trainer1) {
+            $trainer1->assignedSchools()->syncWithoutDetaching([$school->id]);
+            foreach ([
+                [$today->copy()->subDays(2)->toDateString(), 'Tim Robotika & Coding Bandung', 5, 'ya', 'Sangat antusias — lebih dari 45 siswa mencoba demo game Scratch dan robot line-follower.', 0, null, 'https://afterschola.id/karya'],
+                [$today->copy()->subDays(9)->toDateString(), 'Tim Demo Trial CROC Junior', 4, 'sebagian', 'Antusias — siswa dan guru aktif bertanya mengenai jadwal kelas coding.', 1, 'Kabel proyektor ruang aula perlu adaptor HDMI cadangan.', 'https://afterschola.id/karya'],
+            ] as [$exDate, $teamName, $rating, $onSched, $enth, $hasIssue, $issueNote, $docUrl]) {
+                $expoExists = DB::table('expo_reports')
+                    ->where('school_id', $school->id)
+                    ->where('trainer_id', $trainer1->id)
+                    ->whereDate('date', $exDate)
+                    ->exists();
+                if (! $expoExists) {
+                    DB::table('expo_reports')->insert([
+                        'school_id' => $school->id,
+                        'trainer_id' => $trainer1->id,
+                        'date' => $exDate,
+                        'team_name' => $teamName,
+                        'rating' => $rating,
+                        'on_schedule' => $onSched,
+                        'enthusiasm' => $enth,
+                        'has_issue' => (int) $hasIssue,
+                        'issue_note' => $issueNote,
+                        'doc_url' => $docUrl,
+                        'photo_paths' => json_encode(['branch-assets/demo-branch-bdg.png']),
+                        'created_at' => $nowTs,
+                        'updated_at' => $nowTs,
+                    ]);
+                }
+            }
+        }
+
+        // C. Populate Priority Announcements (hot_issues) & Dismissal History (hot_issue_dismissals)
+        $issueDefs = [
+            ['Jadwal Pembukaan Pendaftaran Semester Genap', 'Pastikan seluruh slot trial bulan ini telah dicek kapasitasnya sebelum akhir pekan.', 'info', null, true],
+            ['Pemeliharaan Perangkat Lab Robotika Bandung', 'Lab Robotika 2 akan menjalani kalibrasi kit Arduino pada hari Jumat pukul 11:00–13:00 WIB.', 'warning', $bdg->id, true],
+        ];
+        $firstIssueId = null;
+        foreach ($issueDefs as [$hTitle, $hMsg, $hSev, $hBranch, $hActive]) {
+            $existingId = DB::table('hot_issues')->where('title', $hTitle)->value('id');
+            if (! $existingId) {
+                $existingId = DB::table('hot_issues')->insertGetId([
+                    'title' => $hTitle,
+                    'message' => $hMsg,
+                    'severity' => $hSev,
+                    'is_active' => $hActive,
+                    'branch_id' => $hBranch,
+                    'created_by' => $adminUser->id,
+                    'created_at' => $nowTs,
+                    'updated_at' => $nowTs,
+                ]);
+            }
+            $firstIssueId ??= $existingId;
+        }
+        if ($firstIssueId && ! DB::table('hot_issue_dismissals')->where('hot_issue_id', $firstIssueId)->where('user_id', $dev->id)->exists()) {
+            DB::table('hot_issue_dismissals')->insert([
+                'hot_issue_id' => $firstIssueId,
+                'user_id' => $dev->id,
+                'dismissed_at' => $nowTs,
+            ]);
+        }
+
+        // D. Populate Developer Task Checklists, Gantt Dependencies & PDF Attachments
+        $projTasks = Task::where('project_id', $proj1->id)->orderBy('id')->take(4)->get()->values();
+        if ($projTasks->count() >= 3) {
+            $t0 = $projTasks[0];
+            $t1 = $projTasks[1];
+            $t2 = $projTasks[2];
+
+            foreach ([
+                [$t0->id, 'Verifikasi signature_key Midtrans dengan secret sandbox', true],
+                [$t0->id, 'Uji idempotensi webhook settlement berulang', true],
+                [$t1->id, 'Pasang widget Turnstile di 5 formulir publik', true],
+                [$t1->id, 'Verifikasi auto-reset token saat validasi 422', true],
+                [$t2->id, 'Uji render TTD & Stempel PNG pada 4 template PDF', true],
+                [$t2->id, 'Verifikasi pratinjau PDF di tombol studio dokumen', false],
+            ] as [$tid, $cTitle, $isDone]) {
+                if (! DB::table('task_checklist_items')->where('task_id', $tid)->where('title', $cTitle)->exists()) {
+                    DB::table('task_checklist_items')->insert([
+                        'task_id' => $tid,
+                        'title' => $cTitle,
+                        'is_done' => $isDone,
+                        'created_at' => $nowTs,
+                        'updated_at' => $nowTs,
+                    ]);
+                }
+            }
+
+            foreach ([[$t1->id, $t0->id], [$t2->id, $t1->id]] as [$tid, $depId]) {
+                if (! DB::table('task_dependencies')->where('task_id', $tid)->where('depends_on_id', $depId)->exists()) {
+                    DB::table('task_dependencies')->insert([
+                        'task_id' => $tid,
+                        'depends_on_id' => $depId,
+                        'created_at' => $nowTs,
+                        'updated_at' => $nowTs,
+                    ]);
+                }
+            }
+
+            $loc = Storage::disk('local');
+            $attFiles = [
+                [$t0->id, 'checklist-verifikasi-midtrans.pdf', 'task-attachments/demo-checklist-midtrans.pdf', 'Checklist Verifikasi Integrasi Midtrans After Schola'],
+                [$t2->id, 'audit-layout-template-pdf.pdf', 'task-attachments/demo-audit-template-pdf.pdf', 'Audit Layout TTD dan Stempel 4 Dokumen PDF After Schola'],
+            ];
+            foreach ($attFiles as [$tid, $origName, $attPath, $pdfHeading]) {
+                if (! $loc->exists($attPath)) {
+                    $loc->put($attPath, $this->makeMinimalPdf($pdfHeading));
+                }
+                if (! DB::table('task_attachments')->where('task_id', $tid)->where('original_name', $origName)->exists()) {
+                    DB::table('task_attachments')->insert([
+                        'task_id' => $tid,
+                        'user_id' => $dev->id,
+                        'original_name' => $origName,
+                        'path' => $attPath,
+                        'mime' => 'application/pdf',
+                        'size' => strlen((string) $loc->get($attPath)),
+                        'created_at' => $nowTs,
+                        'updated_at' => $nowTs,
+                    ]);
+                }
+            }
+        }
+
+        // E. Complete 6-Role Real-Life Gmail Alias Accounts (ready for Google Sign-In & real Gmail SMTP delivery)
+        $demoGmail = trim((string) env('DEMO_GMAIL', 'afterscholacreativor@gmail.com'));
+        if (str_contains($demoGmail, '@')) {
+            [$gmailUser, $gmailHost] = explode('@', $demoGmail, 2);
+            $allPerms = \App\Support\FunctionPermissions::ALL;
+
+            $gmailStaffDefs = [
+                ['alias' => 'admin', 'name' => 'Admin Pusat (Gmail)', 'phone' => '+628121001001', 'role' => 'management', 'scope' => 'all', 'perms' => $allPerms, 'dept' => $deptOps, 'pos' => $posOpsLead, 'shift' => $shiftPagi, 'code' => 'EMP-GML-001', 'type' => 'pkwtt', 'base' => 9500000],
+                ['alias' => 'koordinator', 'name' => 'Koordinator Bandung (Gmail)', 'phone' => '+628121001002', 'role' => 'management', 'scope' => 'assigned', 'perms' => ['manage trial slots', 'manage leads', 'verify registrations', 'manage classes', 'assign trainers', 'manage schedule', 'review reports', 'view all attendance', 'manage programs'], 'dept' => $deptAcad, 'pos' => $posCoord, 'shift' => $shiftPagi, 'code' => 'EMP-GML-002', 'type' => 'pkwtt', 'base' => 7200000],
+                ['alias' => 'keuangan', 'name' => 'Staf Keuangan (Gmail)', 'phone' => '+628121001003', 'role' => 'finance', 'scope' => 'all', 'perms' => [], 'dept' => $deptOps, 'pos' => $posFin, 'shift' => $shiftPagi, 'code' => 'EMP-GML-003', 'type' => 'pkwtt', 'base' => 6800000],
+                ['alias' => 'hr', 'name' => 'HR Manager (Gmail)', 'phone' => '+628121001004', 'role' => 'hr', 'scope' => 'all', 'perms' => [], 'dept' => $deptOps, 'pos' => $posHr, 'shift' => $shiftPagi, 'code' => 'EMP-GML-004', 'type' => 'pkwtt', 'base' => 7500000],
+                ['alias' => 'trainer', 'name' => 'Trainer Bandung (Gmail)', 'phone' => '+628121001005', 'role' => 'trainer', 'scope' => 'assigned', 'perms' => [], 'dept' => $deptAcad, 'pos' => $posTrnSr, 'shift' => $shiftSiang, 'code' => 'EMP-GML-005', 'type' => 'pkwt', 'base' => 6000000],
+                ['alias' => 'dev', 'name' => 'Engineer Platform (Gmail)', 'phone' => '+628121001006', 'role' => 'developer', 'scope' => 'all', 'perms' => [], 'dept' => $deptTech, 'pos' => $posDev, 'shift' => $shiftPagi, 'code' => 'EMP-GML-006', 'type' => 'pkwtt', 'base' => 8500000],
+            ];
+
+            foreach ($gmailStaffDefs as $gIdx => $gd) {
+                $email = $gmailUser.'+'.$gd['alias'].'@'.$gmailHost;
+                $u = User::firstOrCreate(['email' => $email], [
+                    'name' => $gd['name'],
+                    'phone' => $gd['phone'],
+                    'pdp_consented_at' => $nowTs,
+                    'password' => Hash::make('password'),
+                    'is_active' => true,
+                    'branch_scope' => $gd['scope'],
+                ]);
+                $u->syncRoles([$gd['role']]);
+                if ($gd['perms'] !== []) {
+                    $u->syncPermissions($gd['perms']);
+                }
+                if ($gd['scope'] === 'assigned') {
+                    $u->branches()->syncWithoutDetaching([$bdg->id]);
+                }
+
+                $emp = EmployeeProfile::firstOrCreate(['user_id' => $u->id], [
+                    'branch_id' => $bdg->id,
+                    'department_id' => $gd['dept']->id,
+                    'job_position_id' => $gd['pos']->id,
+                    'work_shift_id' => $gd['shift']->id,
+                    'employee_code' => $gd['code'],
+                    'employment_type' => $gd['type'],
+                    'employment_status' => 'aktif',
+                    'join_date' => $today->copy()->subMonths(6)->toDateString(),
+                    'nik' => '327302150696'.str_pad((string) ($gIdx + 11), 4, '0', STR_PAD_LEFT),
+                    'npwp' => '327302150696'.str_pad((string) ($gIdx + 11), 4, '0', STR_PAD_LEFT),
+                    'ptkp_status' => 'TK/0',
+                    'bank_name' => 'Bank BJB (Bank Jabar Banten)',
+                    'bank_account_number' => '0098765432'.str_pad((string) ($gIdx + 1), 2, '0', STR_PAD_LEFT),
+                    'bank_account_holder' => $u->name,
+                    'emergency_contact_name' => 'Keluarga '.$u->name,
+                    'emergency_contact_phone' => '+6281322990'.str_pad((string) ($gIdx + 1), 3, '0', STR_PAD_LEFT),
+                    'address' => 'Kota Bandung, Jawa Barat',
+                ]);
+
+                SalaryStructure::firstOrCreate(['employee_profile_id' => $emp->id], [
+                    'base_salary' => $gd['base'],
+                    'fixed_allowance' => 750000,
+                    'transport_allowance' => 400000,
+                    'meal_allowance' => 400000,
+                    'session_rate_utama' => $gd['role'] === 'trainer' ? 125000 : 0,
+                    'session_rate_asisten' => $gd['role'] === 'trainer' ? 75000 : 0,
+                    'session_rate_pengganti' => $gd['role'] === 'trainer' ? 150000 : 0,
+                    'bpjs_kesehatan_enrolled' => true,
+                    'bpjs_tk_enrolled' => true,
+                ]);
+
+                EmploymentContract::firstOrCreate(['contract_number' => strtoupper($gd['type']).'/GML/'.$year.'/'.str_pad((string) ($gIdx + 1), 3, '0', STR_PAD_LEFT)], [
+                    'employee_profile_id' => $emp->id,
+                    'contract_type' => $gd['type'],
+                    'start_date' => $today->copy()->subMonths(6)->toDateString(),
+                    'end_date' => $gd['type'] === 'pkwt' ? $today->copy()->addMonths(6)->toDateString() : null,
+                    'base_salary' => $gd['base'],
+                    'status' => 'active',
+                    'document_path' => 'hr-documents/demo-kontrak-kerja.pdf',
+                    'created_by' => $hrHq->id,
+                ]);
+
+                LeaveBalance::firstOrCreate(
+                    ['employee_profile_id' => $emp->id, 'leave_type_id' => $annualLeave->id, 'year' => $year],
+                    ['allocated_days' => 12, 'used_days' => 1]
+                );
+
+                if (! StaffAttendance::where('employee_profile_id', $emp->id)->whereDate('date', $today->toDateString())->exists()) {
+                    StaffAttendance::create([
+                        'employee_profile_id' => $emp->id,
+                        'date' => $today->toDateString(),
+                        'branch_id' => $bdg->id,
+                        'work_shift_id' => $gd['shift']->id,
+                        'work_mode' => 'onsite',
+                        'clock_in_at' => Carbon::parse($today->toDateString().' 08:20', $tz),
+                        'clock_out_at' => null,
+                        'status' => 'hadir',
+                        'late_minutes' => 0,
+                        'clock_in_lat' => -6.9218400,
+                        'clock_in_lng' => 107.6947100,
+                        'clock_in_distance_meters' => 15,
+                        'is_outside_geofence' => false,
+                    ]);
+                }
+
+                if ($gd['role'] === 'developer') {
+                    $team->members()->syncWithoutDetaching([$u->id]);
+                }
+                if ($gd['role'] === 'trainer' && $activeEnrollment) {
+                    $u->assignedSchools()->syncWithoutDetaching([$school->id]);
+                    \App\Models\TrainerAssignment::firstOrCreate(
+                        ['class_group_id' => $activeEnrollment->class_group_id, 'trainer_id' => $u->id],
+                        ['role' => 'asisten']
+                    );
+                }
+            }
+        }
+    }
+
+
+    /**
+     * Guarantee 6 full Bandung academy programs (with levels, rubrics, open trial slots & LMS modules)
+     * plus rich operational records for Gmail +trainer (live today session + check-in) and +ortu (active child + report + QR cert).
+     */
+    private function seedSlice6SixProgramsAndRichGmail(
+        Branch $bdg,
+        Branch $jkt,
+        Carbon $today,
+        string $tz,
+        ?User $trainer1,
+        BranchRoom $labBdg1,
+        ?Enrollment $activeEnrollment
+    ): void {
+        $sixCatalog = [
+            ['Coding & Game Dev Junior', 'SD', 'offline', 650000, 'Coding', '7-12 thn', 'Scratch 3.0 & Blockly', 'Mini Game 2D Interaktif', 'program-assets/demo-prog-coding.png', 'program-assets/demo-silabus-coding.pdf'],
+            ['Robotika & Smart IoT', 'SMP', 'offline', 780000, 'Robotik', '10-15 thn', 'Arduino UNO & Sensor', 'Smart Plant Watering IoT', 'program-assets/demo-prog-robotik.png', 'program-assets/demo-silabus-robotik.pdf'],
+            ['Creativor Desain & Animasi', 'SD', 'offline', 600000, 'Creativor', '7-13 thn', 'Canva & Scratch Animation', 'Film Animasi Pendek 6 Adegan', 'program-assets/demo-prog-speaking.png', 'program-assets/demo-silabus-coding.pdf'],
+            ['Python & Web AI Teen', 'SMA', 'online', 850000, 'Coding', '14-18 thn', 'Python, HTML/CSS & AI Studio', 'Aplikasi Web & Chatbot Mini', 'program-assets/demo-prog-coding.png', 'program-assets/demo-silabus-coding.pdf'],
+            ['Public Speaking & Podcast Kids', 'SD', 'offline', 550000, 'Public Speaking', '8-14 thn', 'Studio Mic & Storytelling Deck', 'Mini Podcast Karya Siswa', 'program-assets/demo-prog-speaking.png', 'program-assets/demo-silabus-robotik.pdf'],
+            ['English Brain-Based Club', 'SMP', 'online', 575000, 'Bahasa Inggris', '9-15 thn', 'Conversation Cards & Video', 'Presentasi Bahasa Inggris', 'program-assets/demo-prog-english.png', 'program-assets/demo-silabus-coding.pdf'],
+        ];
+
+        $demoGmail = trim((string) env('DEMO_GMAIL', 'afterscholacreativor@gmail.com'));
+        $gmailTrainer = null;
+        $gmailParent = null;
+        if (str_contains($demoGmail, '@')) {
+            [$gUser, $gHost] = explode('@', $demoGmail, 2);
+            $gmailTrainer = User::where('email', $gUser.'+trainer@'.$gHost)->first();
+            $gmailParent = User::firstOrCreate(['email' => $gUser.'+ortu@'.$gHost], [
+                'name' => 'Ibu Ratna (Live Gmail Ortu)',
+                'phone' => '+6281234560099',
+                'pdp_consented_at' => now(),
+                'password' => Hash::make('password'),
+                'is_active' => true,
+            ]);
+            $gmailParent->syncRoles(['parent']);
+        }
+        $slotTrainer = $gmailTrainer ?? $trainer1;
+
+        foreach ($sixCatalog as $idx => [$pName, $pJenjang, $pTipe, $pPrice, $pCluster, $pAge, $pTools, $pCap, $pCover, $pSilabus]) {
+            if (Program::where('is_active', true)->count() >= 6 && ! Program::where('name', $pName)->exists()) {
+                continue;
+            }
+            $prog = Program::firstOrCreate(
+                ['name' => $pName],
+                [
+                    'jenjang' => $pJenjang,
+                    'tipe' => $pTipe,
+                    'price' => $pPrice,
+                    'description' => "Program unggulan {$pName} berbasis Brain-Based Learning dengan pendampingan proyek mingguan dan raport 6-bagian.",
+                    'cluster' => $pCluster,
+                    'age_range' => $pAge,
+                    'tools_used' => $pTools,
+                    'capstone_project' => $pCap,
+                    'cover_image_path' => $pCover,
+                    'syllabus_pdf_path' => $pSilabus,
+                    'duration_minutes' => 90,
+                    'sessions_quota' => 8,
+                    'is_active' => true,
+                ]
+            );
+
+            // Ensure >= 2 levels
+            $lvl1 = $prog->levels()->firstOrCreate(['name' => 'Beginner'], ['sort_order' => 1]);
+            $prog->levels()->firstOrCreate(['name' => 'Explorer'], ['sort_order' => 2]);
+
+            // Ensure >= 3 rubric criteria
+            foreach (['Logika & Pemecahan Masalah', 'Kreativitas Karya', 'Presentasi & Kolaborasi'] as $critName) {
+                $prog->rubricCriteria()->firstOrCreate(['name' => $critName], ['max_score' => 10]);
+            }
+
+            // Ensure >= 2 published LMS modules on level 1
+            for ($mNo = 1; $mNo <= 2; $mNo++) {
+                LearningModule::firstOrCreate(
+                    ['program_level_id' => $lvl1->id, 'sort_order' => $mNo],
+                    [
+                        'title' => "Modul {$mNo}: {$pName} ({$lvl1->name})",
+                        'tools_used' => $pTools,
+                        'summary' => "Materi praktik terpandu sesi {$mNo} untuk membangun {$pCap}.",
+                        'material_url' => 'https://scratch.mit.edu/ideas',
+                        'slide_pdf_path' => 'lms-materials/demo-slide-modul-1.pdf',
+                        'starter_file_path' => 'lms-materials/demo-starter-modul-1.pdf',
+                        'assignment_prompt' => "Selesaikan latihan modul {$mNo} lalu kirimkan tautan atau foto karyamu!",
+                        'estimated_minutes' => 90,
+                        'is_published' => true,
+                    ]
+                );
+            }
+
+            // Ensure >= 2 open future trial slots per program
+            if ($slotTrainer && \App\Models\TrialSlot::bookable()->where('program_id', $prog->id)->count() < 2) {
+                foreach ([[3 + ($idx % 4), '10:00', $bdg->id], [6 + ($idx % 4), '14:00', $jkt->id]] as [$dOff, $hhmm, $brId]) {
+                    $startsAt = Carbon::parse($today->copy()->addDays($dOff)->toDateString().' '.$hhmm, $tz);
+                    if (! \App\Models\TrialSlot::where('program_id', $prog->id)->where('branch_id', $brId)->where('starts_at', $startsAt)->exists()) {
+                        \App\Models\TrialSlot::create([
+                            'branch_id' => $brId,
+                            'program_id' => $prog->id,
+                            'trainer_id' => $slotTrainer->id,
+                            'starts_at' => $startsAt,
+                            'capacity' => 8,
+                            'is_open' => true,
+                        ]);
+                    }
+                }
+            }
+        }
+
+        // Enrich Gmail +trainer as primary trainer on a live session TODAY + checked-in morning session (for Rekap & ESS honor)
+        if ($gmailTrainer && $activeEnrollment) {
+            \App\Models\TrainerAssignment::updateOrCreate(
+                ['class_group_id' => $activeEnrollment->class_group_id, 'trainer_id' => $gmailTrainer->id],
+                ['role' => 'utama']
+            );
+            $gmailMorning = ClassSession::where('class_group_id', $activeEnrollment->class_group_id)
+                ->where('trainer_id', $gmailTrainer->id)
+                ->whereDate('date', $today->toDateString())
+                ->first();
+            if (! $gmailMorning) {
+                $nextNo = (int) ClassSession::where('class_group_id', $activeEnrollment->class_group_id)->max('meeting_no') + 1;
+                $gmailMorning = ClassSession::create([
+                    'class_group_id' => $activeEnrollment->class_group_id,
+                    'trainer_id' => $gmailTrainer->id,
+                    'date' => $today->toDateString(),
+                    'start_time' => '10:00',
+                    'end_time' => '11:30',
+                    'meeting_no' => max(1, $nextNo),
+                    'mode' => 'onsite',
+                    'branch_room_id' => $labBdg1->id,
+                    'note' => 'Sesi live Trainer Gmail hari ini.',
+                ]);
+            }
+            \App\Models\TrainerAttendance::firstOrCreate(
+                ['class_session_id' => $gmailMorning->id, 'trainer_id' => $gmailTrainer->id],
+                [
+                    'status' => 'hadir',
+                    'check_in_at' => Carbon::parse($today->toDateString().' 09:55', $tz),
+                    'photo_path' => 'branch-assets/demo-branch-bdg.png',
+                    'latitude' => -6.9218400,
+                    'longitude' => 107.6947100,
+                    'note' => 'Check-in tepat waktu Trainer Gmail.',
+                ]
+            );
+        }
+
+        // Enrich Gmail +ortu with an active enrolled child + attendance + progress artwork + published report & QR cert
+        if ($gmailParent && $activeEnrollment && $slotTrainer) {
+            $nadia = Student::firstOrCreate(
+                ['parent_id' => $gmailParent->id, 'name' => 'Nadia Putri'],
+                [
+                    'branch_id' => $bdg->id,
+                    'student_code' => 'AS-STD-0099',
+                    'pin_hash' => Hash::make('123456'),
+                    'pin_enabled' => true,
+                    'origin_class' => 'Kelas 4 SD',
+                ]
+            );
+            $nadiaEnroll = Enrollment::firstOrCreate(
+                ['class_group_id' => $activeEnrollment->class_group_id, 'student_id' => $nadia->id],
+                [
+                    'start_date' => $today->copy()->subDays(21)->toDateString(),
+                    'status' => 'aktif',
+                    'sessions_quota' => 8,
+                    'sessions_used' => 3,
+                ]
+            );
+            $sampleSession = ClassSession::where('class_group_id', $activeEnrollment->class_group_id)->orderBy('id')->first();
+            if ($sampleSession) {
+                StudentAttendance::firstOrCreate(
+                    ['class_session_id' => $sampleSession->id, 'student_id' => $nadia->id],
+                    ['is_present' => true, 'attendance_status' => 'hadir', 'note' => 'Aktif membuat proyek game.']
+                );
+                if (! ProgressNote::where('student_id', $nadia->id)->where('project_title', 'Game Petualangan Nusantara')->exists()) {
+                    ProgressNote::create([
+                        'class_session_id' => $sampleSession->id,
+                        'student_id' => $nadia->id,
+                        'project_title' => 'Game Petualangan Nusantara',
+                        'trainer_id' => $slotTrainer->id,
+                        'note' => 'Nadia sangat teliti menyusun blok logika animasi dan percaya diri menjelaskan karyanya.',
+                        'project_url' => 'https://scratch.mit.edu/projects/10128407/',
+                        'attachment_path' => 'progress-projects/demo-karya-game.png',
+                        'portfolio_category' => 'game',
+                        'is_featured_portfolio' => true,
+                    ]);
+                }
+            }
+            $nadiaEval = \App\Models\Evaluation::firstOrCreate(
+                ['enrollment_id' => $nadiaEnroll->id, 'period' => $today->copy()->subMonth()->format('Y-m')],
+                [
+                    'summary' => 'Capaian kompetensi sangat baik pada logika dasar, kreativitas desain game, dan kolaborasi kelompok.',
+                    'evaluator_id' => $slotTrainer->id,
+                ]
+            );
+            $progCrit = $activeEnrollment->classGroup?->program?->rubricCriteria()->pluck('id') ?? collect();
+            if ($nadiaEval->criteria()->count() === 0 && $progCrit->isNotEmpty()) {
+                $sync = [];
+                foreach ($progCrit as $cid) {
+                    $sync[$cid] = ['score' => 9];
+                }
+                $nadiaEval->criteria()->sync($sync);
+            }
+            ProgressReport::firstOrCreate(
+                ['evaluation_id' => $nadiaEval->id],
+                [
+                    'status' => 'terkirim',
+                    'sent_at' => now()->subDays(3),
+                    'certificate_code' => 'AS-CERT-DEMO-NADIA-'.$today->format('Y'),
                 ]
             );
         }

@@ -13,14 +13,16 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
-			'phone' => $this->phone,
+            'phone' => $this->phone,
+            'avatar_url' => $this->avatar_url,
+            'pdp_consented_at' => $this->pdp_consented_at?->toISOString(),
+            'needs_profile_completion' => $this->needsProfileCompletion(),
             'external_ref' => $this->external_ref,
             'is_active' => $this->is_active,
             'branch_scope' => $this->branch_scope,
             'branches' => BranchResource::collection($this->whenLoaded('branches')),
             'roles' => $this->getRoleNames(),
             'permissions' => $this->getAllPermissions()->pluck('name'),
-            // Permission fungsi yang diberikan langsung ke user ini (bukan dari role).
             'direct_permissions' => $this->getDirectPermissions()->pluck('name')->values(),
             'assigned_schools' => SchoolResource::collection($this->whenLoaded('assignedSchools')),
         ];

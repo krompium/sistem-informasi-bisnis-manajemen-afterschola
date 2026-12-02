@@ -37,6 +37,7 @@ class ParentDirectEnrollmentController extends Controller
             'student_name' => ['required', 'string', 'max:150'],
             'education_level' => ['required', 'in:sd,smp,sma'],
             'origin_school' => ['required', 'string', 'max:150'],
+            'origin_class' => ['nullable', 'string', 'max:60'],
             'program_id' => ['required', 'integer', Rule::exists('programs', 'id')->where('is_active', true)],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
             'parent_phone' => ['nullable', 'string', 'max:30'],
@@ -60,6 +61,7 @@ class ParentDirectEnrollmentController extends Controller
                     'name' => trim($data['student_name']),
                     'branch_id' => $branch->id,
                     'parent_id' => $parent->id,
+                    'origin_class' => ! empty($data['origin_class']) ? trim((string) $data['origin_class']) : null,
                 ]);
             }
             $student->ensureStudentCode();
@@ -85,6 +87,7 @@ class ParentDirectEnrollmentController extends Controller
                 'student_name' => trim($data['student_name']),
                 'education_level' => $data['education_level'],
                 'origin_school' => trim($data['origin_school']),
+                'origin_class' => ! empty($data['origin_class']) ? trim((string) $data['origin_class']) : null,
                 'parent_name' => $parent->name,
                 'parent_email' => $parent->email,
                 'parent_phone' => $phone,
@@ -111,6 +114,12 @@ class ParentDirectEnrollmentController extends Controller
                 'lead_id' => $lead->id,
                 'registration_id' => $registration->id,
                 'invoice' => (new ParentInvoiceResource($invoice->load('registration.program', 'payments')))->resolve(),
+                'gateway' => [
+                    'provider' => 'midtrans',
+                    'mode' => config('services.midtrans.mode', 'mock'),
+                    'client_key' => config('services.midtrans.client_key', ''),
+                    'is_production' => (bool) config('services.midtrans.is_production', false),
+                ],
             ],
         ], 201);
     }

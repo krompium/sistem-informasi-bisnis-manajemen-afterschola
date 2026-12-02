@@ -79,7 +79,7 @@ describe('ProfileView (ORT-15)', () => {
     await w.findAll('form')[0].trigger('submit')
     await flushPromises()
 
-    expect(api.put).toHaveBeenCalledWith('/me/profile', { name: 'Ibu Hana Wijaya', phone: '08123456789' })
+    expect(api.put).toHaveBeenCalledWith('/me/profile', { name: 'Ibu Hana Wijaya', phone: '+628123456789' })
     expect(auth.user.name).toBe('Ibu Hana Wijaya')
 
     await inputs[3].setValue('password')

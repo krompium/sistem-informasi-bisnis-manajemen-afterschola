@@ -5,6 +5,7 @@ import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
 import { useAuthStore } from '@/stores/auth'
+import PhoneInput from '@/components/PhoneInput.vue'
 
 const auth = useAuthStore()
 
@@ -94,7 +95,7 @@ async function savePassword() {
         </label>
         <label class="flex flex-col gap-1">
           <span :class="labelCls">Nomor HP / WhatsApp</span>
-          <input v-model="profile.phone" type="tel" maxlength="30" placeholder="0812-3456-7890" :class="inputCls" />
+          <PhoneInput v-model="profile.phone" />
         </label>
 
         <p v-if="profileError" class="rounded-lg bg-error-container px-space-sm py-2 font-body-sm text-on-error-container" role="alert">{{ profileError }}</p>

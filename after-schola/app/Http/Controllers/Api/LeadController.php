@@ -21,7 +21,6 @@ use Illuminate\Validation\Rule;
 
 class LeadController extends Controller
 {
-    // MGT-21/22 (permission: manage leads, scope cabang): daftar calon dan leads untuk staf.
     public function index(Request $request)
     {
         $filters = $request->validate([
@@ -38,7 +37,6 @@ class LeadController extends Controller
         return LeadResource::collection($leads);
     }
 
-    // Staf hanya mengubah catatan (MGT-22).
     public function update(UpdateLeadRequest $request, Lead $lead)
     {
         $lead->update($request->validated());
@@ -46,20 +44,21 @@ class LeadController extends Controller
         return new LeadResource($lead->load(['parent:id,name,email,phone', 'branch:id,name', 'program:id,name', 'trialSlot.program:id,name', 'trialSlot.branch:id,name']));
     }
 
-    // Form trial publik (PUB-03..05): memesan slot, membuat akun Orangtua dan lead dalam satu transaksi.
     public function store(StoreLeadRequest $request, TurnstileVerifier $turnstile)
     {
         $turnstile->verify($request);
         $data = $request->validated();
+        $email = Str::lower(trim($data['parent_email']));
 
-        [$lead, $parent] = DB::transaction(function () use ($data) {
+        [$lead, $parent] = DB::transaction(function () use ($data, $email) {
             $slot = TrialSlot::lockBookable((int) $data['trial_slot_id']);
 
             $parent = User::create([
                 'name' => $data['parent_name'],
-                'email' => $data['parent_email'],
+                'email' => $email,
                 'phone' => $data['parent_phone'],
-                'password' => Str::random(40), // orang tua mengatur sendiri lewat tautan di email
+                'pdp_consented_at' => now(),
+                'password' => Str::random(40),
                 'is_active' => true,
             ]);
             $parent->assignRole('parent');
@@ -68,12 +67,13 @@ class LeadController extends Controller
                 'name' => $data['name'],
                 'education_level' => $data['education_level'],
                 'origin_school' => $data['origin_school'],
-                'parent_email' => $data['parent_email'], // TODO(nanti): hapus kolom ini, sumber tunggal users.email (portal orang tua)
+                'parent_email' => $email,
                 'parent_id' => $parent->id,
                 'branch_id' => $slot->branch_id,
                 'program_id' => $slot->program_id,
                 'trial_slot_id' => $slot->id,
                 'status' => 'trial_scheduled',
+                'note' => ! empty($data['origin_class']) ? 'Kelas: '.trim((string) $data['origin_class']) : null,
                 'consented_at' => now(),
             ]);
 
@@ -85,14 +85,12 @@ class LeadController extends Controller
         return (new LeadResource($lead->load('trialSlot.program', 'trialSlot.branch')))->response()->setStatusCode(201);
     }
 
-    // Kegagalan kirim tidak membatalkan pendaftaran: dicatat (NFR-07), notifikasi in-app tetap tersimpan.
-    // TODO(nanti): antrekan (ShouldQueue) bila pengiriman email memperlambat respons form.
     private function sendConfirmation(Lead $lead, User $parent): void
     {
         try {
             $parent->notify(new TrialRegisteredNotification($lead, Password::createToken($parent)));
         } catch (\Throwable $e) {
-            Log::error('Gagal mengirim konfirmasi pendaftaran trial.', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+            Log::error('Failed to send trial confirmation email.', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
         }
 
         try {
@@ -111,7 +109,7 @@ class LeadController extends Controller
                 );
             }
         } catch (\Throwable $e) {
-            Log::warning('Gagal mengirim WhatsApp konfirmasi trial.', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+            Log::warning('Failed to send trial confirmation WhatsApp.', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
         }
     }
 }

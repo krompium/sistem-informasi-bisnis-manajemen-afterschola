@@ -17,10 +17,10 @@
     .student { font-size: 27px; font-weight: bold; color: {{ $primary }}; border-bottom: 2px solid {{ $accent }}; display: inline-block; padding: 4px 28px 8px; margin: 6px 0 12px; }
     .desc { font-size: 12.5px; color: #334155; line-height: 1.55; max-width: 650px; margin: 0 auto 14px; }
     .pill { display: inline-block; background: #EFF6FF; border: 1px solid #BFDBFE; color: {{ $primary }}; font-size: 11px; font-weight: bold; padding: 5px 14px; border-radius: 16px; margin-bottom: 12px; }
-    .footer { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    .footer td { width: 33.3%; text-align: center; vertical-align: bottom; font-size: 10px; color: #475569; }
-    .sig-img { height: 44px; width: auto; display: block; margin: 0 auto 2px; }
-    .stamp-img { height: 54px; width: auto; display: inline-block; vertical-align: middle; margin-left: 6px; }
+    .footer { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 12px; }
+    .footer td { width: 33.33%; text-align: center; vertical-align: bottom; font-size: 10px; color: #475569; padding: 2px 4px; }
+    .sig-img { max-height: 46px; max-width: 135px; width: auto; height: auto; display: block; margin: 0 auto 3px; }
+    .stamp-img { max-height: 56px; max-width: 78px; width: auto; height: auto; display: inline-block; vertical-align: middle; margin-left: 6px; }
     .sig-line { border-top: 1px solid #94a3b8; width: 160px; margin: 4px auto 6px; }
     .verify { background: #F8FAFC; border: 1px solid #CBD5E1; padding: 6px 8px; font-size: 8.5px; color: #334155; text-align: center; }
     .qr { width: 72px; height: 72px; display: inline-block; vertical-align: middle; }

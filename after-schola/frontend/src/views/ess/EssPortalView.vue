@@ -1,6 +1,6 @@
 <script setup>
 // Employee Self-Service (ESS): attendance, leave, overtime, reimbursements & finalized PDF payslips.
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { confirmDialog, toast } from '@/lib/feedback'
@@ -28,6 +28,8 @@ const reimbForm = reactive({ category: 'transport', expense_date: today, amount:
 const reimbBusy = ref(false)
 
 const inputCls = 'min-h-[44px] w-full rounded-xl border border-outline-variant bg-white px-space-sm py-2 font-body-md text-on-surface'
+const selectedLeaveType = computed(() => (data.value?.leave_types || []).find((t) => Number(t.id) === Number(leaveForm.leave_type_id)) || null)
+const leaveRequiresAttachment = computed(() => Boolean(selectedLeaveType.value?.requires_attachment))
 const STATUS_TONE = { pending: 'bg-amber-100 text-amber-800', approved: 'bg-emerald-100 text-emerald-800', paid: 'bg-blue-100 text-blue-800', finalized: 'bg-blue-100 text-blue-800', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-slate-200 text-slate-700', hadir: 'bg-emerald-100 text-emerald-800', terlambat: 'bg-amber-100 text-amber-800' }
 
 async function load() {
@@ -72,6 +74,10 @@ async function onClockPhoto(event) {
 
 async function submitClockIn() {
   if (!clockForm.photo) { toast.error('Foto kehadiran wajib diunggah.'); return }
+  if (clockForm.work_mode === 'onsite' && (clockForm.latitude === null || clockForm.longitude === null)) {
+    toast.error('Klik Ambil Lokasi GPS terlebih dahulu untuk absensi Onsite.')
+    return
+  }
   clockBusy.value = true
   try {
     const fd = new FormData()
@@ -105,6 +111,10 @@ async function submitClockOut() {
 }
 
 async function submitLeave() {
+  if (leaveRequiresAttachment.value && !leaveForm.attachment) {
+    toast.error('Lampiran (mis. surat dokter) wajib diunggah untuk jenis izin ini.')
+    return
+  }
   leaveBusy.value = true
   lastConflictWarning.value = []
   try {
@@ -148,6 +158,28 @@ async function submitOvertime() {
     toast.error(apiErrorMessage(err, 'Gagal mengajukan lembur.'))
   } finally {
     otBusy.value = false
+  }
+}
+
+async function cancelOvertime(id) {
+  if (!(await confirmDialog('Batalkan pengajuan lembur ini?', { title: 'Batalkan Lembur', confirmText: 'Ya, batalkan', danger: true }))) return
+  try {
+    await api.post('/ess/overtimes/' + id + '/cancel')
+    toast.success('Pengajuan lembur dibatalkan.')
+    await load()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal membatalkan lembur.'))
+  }
+}
+
+async function cancelReimbursement(id) {
+  if (!(await confirmDialog('Batalkan klaim reimbursement ini?', { title: 'Batalkan Klaim', confirmText: 'Ya, batalkan', danger: true }))) return
+  try {
+    await api.post('/ess/reimbursements/' + id + '/cancel')
+    toast.success('Klaim reimbursement dibatalkan.')
+    await load()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal membatalkan klaim.'))
   }
 }
 
@@ -298,7 +330,10 @@ onMounted(load)
             <input v-model="leaveForm.end_date" type="date" required :class="inputCls" />
           </div>
           <textarea v-model="leaveForm.reason" rows="2" required placeholder="Alasan pengajuan cuti/izin" :class="inputCls"></textarea>
-          <input type="file" accept=".pdf,image/jpeg,image/png" :class="inputCls" @change="leaveForm.attachment = $event.target.files?.[0] || null" />
+          <label class="flex flex-col gap-1 text-xs font-semibold text-on-surface-variant">
+            <span>Lampiran Pendukung {{ leaveRequiresAttachment ? '(WAJIB untuk jenis izin ini, mis. Surat Dokter)' : '(Opsional)' }}</span>
+            <input type="file" accept=".pdf,image/jpeg,image/png" :required="leaveRequiresAttachment" :class="inputCls" @change="leaveForm.attachment = $event.target.files?.[0] || null" />
+          </label>
           <button type="submit" :disabled="leaveBusy" class="min-h-[44px] self-start rounded-xl bg-primary-container px-space-lg py-2 font-label-lg text-on-primary disabled:opacity-60">Kirim Pengajuan</button>
         </form>
         <div v-if="lastConflictWarning.length" class="rounded-xl border border-amber-300 bg-amber-50 p-space-sm text-sm text-amber-900">
@@ -336,7 +371,10 @@ onMounted(load)
               <p class="font-label-md font-semibold text-on-surface">{{ formatDateShort(o.date) }} • {{ o.start_time }}–{{ o.end_time }} ({{ o.duration_hours }} jam)</p>
               <p class="font-body-sm text-on-surface-variant">{{ o.reason }}</p>
             </div>
-            <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold uppercase', STATUS_TONE[o.status] || 'bg-slate-200']">{{ o.status }}</span>
+            <div class="flex items-center gap-2">
+              <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold uppercase', STATUS_TONE[o.status] || 'bg-slate-200']">{{ o.status }}</span>
+              <button v-if="o.status === 'pending'" type="button" class="rounded-lg px-2 py-1 text-xs font-semibold text-error" @click="cancelOvertime(o.id)">Batal</button>
+            </div>
           </div>
         </div>
       </section>
@@ -367,7 +405,10 @@ onMounted(load)
               <p class="font-label-md font-semibold text-on-surface">{{ formatRupiah(r.amount) }} • {{ r.category }} ({{ formatDateShort(r.expense_date) }})</p>
               <p class="font-body-sm text-on-surface-variant">{{ r.description }}</p>
             </div>
-            <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold uppercase', STATUS_TONE[r.status] || 'bg-slate-200']">{{ r.status }}</span>
+            <div class="flex items-center gap-2">
+              <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold uppercase', STATUS_TONE[r.status] || 'bg-slate-200']">{{ r.status }}</span>
+              <button v-if="r.status === 'pending'" type="button" class="rounded-lg px-2 py-1 text-xs font-semibold text-error" @click="cancelReimbursement(r.id)">Batal</button>
+            </div>
           </div>
         </div>
       </section>

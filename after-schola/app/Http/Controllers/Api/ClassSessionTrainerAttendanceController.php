@@ -8,6 +8,7 @@ use App\Http\Resources\TrainerAttendanceResource;
 use App\Models\ClassGroup;
 use App\Models\ClassSession;
 use App\Models\TrainerAttendance;
+use App\Support\OperationalPolicy;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -16,12 +17,11 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Check-in trainer pada sesi kelas reguler (Modul 7b, TRN-07). Satu kali per sesi, dibuka pada tanggal sesi
- * dan ditutup 4 jam setelah jam selesai (D-07, WIB). Absensi sekolah tetap di TrainerAttendanceController.
+ * Trainer check-in for regular class sessions (TRN-07).
+ * Grace window reads OperationalPolicy::trainerCheckinMaxHours() (default 4h after end_time, WIB).
  */
 class ClassSessionTrainerAttendanceController extends Controller
 {
-    /** Check-in milik trainer yang login pada sesi ini (null bila belum). Check-in orang lain tidak pernah dikembalikan. */
     public function show(Request $request, ClassSession $classSession)
     {
         $this->authorize('viewAny', ClassGroup::class);
@@ -58,7 +58,6 @@ class ClassSessionTrainerAttendanceController extends Controller
                 'note' => $request->input('note'),
             ]);
         } catch (UniqueConstraintViolationException) {
-            // Dua permintaan bersamaan (mis. tombol ditekan dua kali): yang kedua tidak boleh meninggalkan berkas yatim.
             if ($path) {
                 Storage::disk('public')->delete($path);
             }
@@ -72,15 +71,16 @@ class ClassSessionTrainerAttendanceController extends Controller
     {
         $zone = config('app.display_timezone');
         $date = $session->date->toDateString();
+        $graceHours = OperationalPolicy::trainerCheckinMaxHours();
         $opens = Carbon::parse($date, $zone)->startOfDay();
-        $closes = Carbon::parse($date.' '.substr($session->end_time, 0, 5), $zone)->addHours(TrainerAttendance::CHECK_IN_GRACE_HOURS);
+        $closes = Carbon::parse($date.' '.substr($session->end_time, 0, 5), $zone)->addHours($graceHours);
         $now = now($zone);
 
         if ($now->lt($opens)) {
             $this->reject('Check-in baru dibuka pada tanggal sesi.');
         }
         if ($now->gt($closes)) {
-            $this->reject('Batas check-in (4 jam setelah sesi berakhir) sudah lewat.');
+            $this->reject("Batas check-in ({$graceHours} jam setelah sesi berakhir) sudah lewat.");
         }
     }
 
