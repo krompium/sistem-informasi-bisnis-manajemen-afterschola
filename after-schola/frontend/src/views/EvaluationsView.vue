@@ -33,6 +33,13 @@ const saving = ref(false)
 const editorError = ref('')
 const editorNotice = ref('')
 
+function unwrapOne(payload) {
+  if (payload && typeof payload === 'object' && 'data' in payload && !Array.isArray(payload.data)) {
+    return payload.data
+  }
+  return payload
+}
+
 const editable = computed(() => current.value?.report?.status === 'draft')
 
 async function loadList() {
@@ -83,7 +90,7 @@ function open(evaluation) {
 async function select(id) {
   try {
     const { data } = await api.get(`/evaluations/${id}`)
-    open(unwrap(data))
+    open(unwrapOne(data))
   } catch (err) {
     loadError.value = apiErrorMessage(err, 'Gagal membuka evaluasi.')
   }
@@ -94,7 +101,7 @@ async function create() {
   createError.value = ''
   try {
     const { data } = await api.post('/evaluations', { enrollment_id: newForm.value.enrollment_id, period: newForm.value.period })
-    open(unwrap(data))
+    open(unwrapOne(data))
     await loadList()
   } catch (err) {
     createError.value = apiErrorMessage(err, 'Gagal membuat evaluasi.')
@@ -112,7 +119,7 @@ async function saveDraft() {
       .map(([criterion_id, score]) => ({ criterion_id: Number(criterion_id), score: Number(score) })),
   }
   const { data } = await api.put(`/evaluations/${current.value.id}`, payload)
-  open(unwrap(data))
+  open(unwrapOne(data))
 }
 
 async function onSave() {
@@ -129,13 +136,28 @@ async function onSave() {
   }
 }
 
+async function onRecall() {
+  saving.value = true
+  editorError.value = ''
+  try {
+    const { data } = await api.post('/progress-reports/' + current.value.report.id + '/recall')
+    open(unwrapOne(data))
+    editorNotice.value = 'Evaluasi ditarik kembali ke draft dan kini dapat diedit ulang.'
+    await loadList()
+  } catch (err) {
+    editorError.value = apiErrorMessage(err, 'Gagal menarik kembali evaluasi.')
+  } finally {
+    saving.value = false
+  }
+}
+
 async function onSubmit() {
   saving.value = true
   editorError.value = ''
   try {
     await saveDraft()
     const { data } = await api.post(`/progress-reports/${current.value.report.id}/submit`)
-    open(unwrap(data))
+    open(unwrapOne(data))
     editorNotice.value = 'Diajukan ke koordinator untuk ditinjau.'
     await loadList()
   } catch (err) {
@@ -189,7 +211,7 @@ onMounted(() => {
     <section v-if="current" class="space-y-space-sm rounded-xl border border-primary bg-white p-space-md">
       <div class="flex flex-wrap items-baseline justify-between gap-x-space-sm">
         <h2 class="font-title-md text-title-md text-on-surface">{{ current.enrollment?.student.name }} · {{ current.period }}</h2>
-        <span class="rounded-full px-space-sm py-0.5 font-label-md text-label-md" :class="STATUS[current.report.status].cls">{{ STATUS[current.report.status].label }}</span>
+        <span v-if="current.report" class="rounded-full px-space-sm py-0.5 font-label-md text-label-md" :class="STATUS[current.report.status]?.cls">{{ STATUS[current.report.status]?.label || current.report.status }}</span>
       </div>
       <p v-if="current.report.review_note" class="rounded-lg bg-error-container px-space-sm py-2 text-on-error-container">
         Catatan koordinator: {{ current.report.review_note }}
@@ -207,7 +229,18 @@ onMounted(() => {
 
       <p v-if="editorError" class="text-error">{{ editorError }}</p>
       <p v-if="editorNotice" class="text-primary">{{ editorNotice }}</p>
-      <p v-if="!editable" class="text-on-surface-variant">Evaluasi ini tidak bisa diubah pada status {{ STATUS[current.report.status].label.toLowerCase() }}.</p>
+      <div v-if="!editable" class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-on-surface-variant">Evaluasi ini tidak bisa diubah pada status {{ STATUS[current.report.status].label.toLowerCase() }}.</p>
+        <button
+          v-if="current.report.status === 'ditinjau'"
+          type="button"
+          :disabled="saving"
+          class="min-h-[40px] rounded-lg border border-amber-400 bg-amber-50 px-4 text-xs font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+          @click="onRecall"
+        >
+          Tarik Kembali ke Draft
+        </button>
+      </div>
       <div v-else class="flex flex-col gap-space-sm sm:flex-row">
         <button :disabled="saving" class="rounded-lg border border-primary px-space-md py-2.5 font-label-md text-label-md text-primary disabled:opacity-60" @click="onSave">Simpan draft</button>
         <button :disabled="saving" class="rounded-lg bg-primary px-space-md py-2.5 font-label-md text-label-md text-on-primary disabled:opacity-60" @click="onSubmit">Ajukan tinjau</button>

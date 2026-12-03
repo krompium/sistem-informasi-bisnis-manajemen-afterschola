@@ -9,6 +9,7 @@ use App\Models\LearningModule;
 use App\Models\ModuleSubmission;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\ParentNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -122,6 +123,14 @@ class LmsModuleController extends Controller
     public function destroy(Request $request, LearningModule $module)
     {
         $this->assertCanManageLevel($request->user(), (int) $module->program_level_id);
+
+        // MF-46: Prevent permanently destroying student submissions & grades.
+        if ($module->submissions()->exists()) {
+            throw ValidationException::withMessages([
+                'module' => ['Modul sudah memiliki pengumpulan tugas siswa dan tidak dapat dihapus. Ubah status modul menjadi Draft agar tidak tampil ke siswa.'],
+            ]);
+        }
+
         $module->delete();
 
         return response()->noContent();
@@ -226,6 +235,8 @@ class LmsModuleController extends Controller
             $path = $file->storeAs('lms-submissions', Str::uuid().'.'.$file->extension(), 'public');
         }
 
+        $wasRevision = $existing?->status === 'needs_revision';
+
         $sub = ModuleSubmission::updateOrCreate(
             ['learning_module_id' => $module->id, 'enrollment_id' => $enrollment->id],
             [
@@ -236,6 +247,21 @@ class LmsModuleController extends Controller
                 'status' => 'submitted',
             ]
         );
+
+        // MF-45: Notify assigned trainers when a student resubmits a needs_revision assignment.
+        if ($wasRevision && $enrollment->classGroup) {
+            $notifier = app(ParentNotifier::class);
+            $trainers = $enrollment->classGroup->assignments()->with('trainer')->get()->pluck('trainer')->filter()->unique('id');
+            foreach ($trainers as $tr) {
+                $notifier->notify(
+                    $tr,
+                    'lms_resubmitted',
+                    'Revisi tugas LMS dikirim ulang',
+                    "{$enrollment->student?->name} telah mengirim ulang revisi tugas modul {$module->title}.",
+                    ['submission_id' => $sub->id, 'module_id' => $module->id]
+                );
+            }
+        }
 
         return response()->json(['data' => [
             'id' => $sub->id,

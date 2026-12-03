@@ -13,7 +13,10 @@ use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\OvertimeRequest;
+use App\Models\User;
+use App\Support\AuditLogger;
 use App\Support\CodeGenerator;
+use App\Support\ParentNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
@@ -158,7 +161,62 @@ class HrLeaveOvertimeController extends Controller
         $updated->load(['employeeProfile.user:id,name', 'employeeProfile.branch:id,name', 'employeeProfile.department:id,name', 'leaveType', 'reviewer:id,name']);
         $this->attachConflictSessions(collect([$updated]));
 
+        // F-02: Notify branch coordinators automatically when a conflicting trainer leave is approved.
+        if ($updated->has_session_conflict && $updated->employeeProfile) {
+            $branchId = (int) $updated->employeeProfile->branch_id;
+            $trainerName = $updated->employeeProfile->user?->name ?? 'Trainer';
+            $count = max(1, (int) $updated->conflict_sessions_count);
+            $notifier = app(ParentNotifier::class);
+            $coordinators = User::role('management')
+                ->where('is_active', true)
+                ->permission('manage schedule')
+                ->get()
+                ->filter(fn (User $u) => $u->handlesBranch($branchId));
+
+            foreach ($coordinators as $coord) {
+                $notifier->notify(
+                    $coord,
+                    'trainer_leave_conflict',
+                    'Cuti Trainer bentrok jadwal mengajar',
+                    "{$trainerName} disetujui cuti ({$updated->start_date->toDateString()} s.d. {$updated->end_date->toDateString()}) dengan {$count} sesi mengajar terdampak. Segera tugaskan Trainer Pengganti.",
+                    ['leave_request_id' => $updated->id, 'branch_id' => $branchId]
+                );
+            }
+        }
+
         return new LeaveRequestResource($updated);
+    }
+
+    /** Cancel an approved leave before start_date and refund employee LeaveBalance atomically (MF-57). */
+    public function cancelLeave(Request $request, LeaveRequest $leave)
+    {
+        $this->ensureBranchAccess($request->user(), $leave->employeeProfile->branch_id);
+
+        if ($leave->status !== 'approved') {
+            throw ValidationException::withMessages(['status' => ['Hanya cuti berstatus disetujui yang dapat dibatalkan melalui aksi ini.']]);
+        }
+
+        DB::transaction(function () use ($leave) {
+            $locked = LeaveRequest::lockForUpdate()->with('leaveType')->findOrFail($leave->id);
+            if ($locked->status !== 'approved') {
+                return;
+            }
+            if ($locked->leaveType && $locked->leaveType->default_annual_quota > 0) {
+                $bal = LeaveBalance::lockForUpdate()
+                    ->where('employee_profile_id', $locked->employee_profile_id)
+                    ->where('leave_type_id', $locked->leave_type_id)
+                    ->where('year', (int) $locked->start_date->format('Y'))
+                    ->first();
+                if ($bal) {
+                    $bal->update(['used_days' => max(0.0, round((float) $bal->used_days - (float) $locked->days_count, 1))]);
+                }
+            }
+            $locked->update(['status' => 'cancelled']);
+        });
+
+        AuditLogger::record($request, 'hr.leave_cancelled', 'LeaveRequest', $leave->id, "Membatalkan cuti disetujui #{$leave->id} & mengembalikan saldo ({$leave->days_count} hari)", $leave->employeeProfile->branch_id);
+
+        return new LeaveRequestResource($leave->fresh()->load(['employeeProfile.user:id,name', 'employeeProfile.branch:id,name', 'employeeProfile.department:id,name', 'leaveType', 'reviewer:id,name']));
     }
 
     public function rejectLeave(Request $request, LeaveRequest $leave)

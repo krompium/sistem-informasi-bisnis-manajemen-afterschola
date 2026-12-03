@@ -20,7 +20,7 @@ class OperationalSettingController extends Controller
 
     private const ACADEMIC_FIELDS = [
         'trainer_checkin_max_hours_after_end', 'default_sessions_quota', 'low_quota_alert_threshold',
-        'makeup_credit_notice_hours', 'makeup_credit_expiry_days', 'max_trial_reschedules',
+        'makeup_credit_notice_hours', 'makeup_credit_expiry_days', 'max_makeup_credits_per_cycle', 'max_trial_reschedules',
         'streak_freeze_on_excused', 'report_grade_sb_min', 'report_grade_bsh_min', 'report_grade_mb_min',
         'trainer_quick_tags_text',
     ];
@@ -67,6 +67,7 @@ class OperationalSettingController extends Controller
             'low_quota_alert_threshold' => ['sometimes', 'integer', 'min:0', 'max:20'],
             'makeup_credit_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:72'],
             'makeup_credit_expiry_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'max_makeup_credits_per_cycle' => ['sometimes', 'integer', 'min:0', 'max:20'],
             'max_trial_reschedules' => ['sometimes', 'integer', 'min:0', 'max:10'],
             'streak_freeze_on_excused' => ['sometimes', 'boolean'],
             'report_grade_sb_min' => ['sometimes', 'integer', 'min:50', 'max:100'],

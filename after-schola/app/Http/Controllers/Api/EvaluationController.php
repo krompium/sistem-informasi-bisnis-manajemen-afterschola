@@ -67,8 +67,23 @@ class EvaluationController extends Controller
             if (array_key_exists('summary', $data)) {
                 $evaluation->update(['summary' => $data['summary']]);
             }
-            $scores = collect($data['scores'] ?? [])->mapWithKeys(fn ($row) => [$row['criterion_id'] => ['score' => $row['score']]]);
-            if ($scores->isNotEmpty()) {
+            $rawRows = collect($data['scores'] ?? []);
+            if ($rawRows->isNotEmpty()) {
+                $criteriaMap = \App\Models\RubricCriterion::whereIn('id', $rawRows->pluck('criterion_id')->all())
+                    ->get(['id', 'name', 'max_score'])
+                    ->keyBy('id');
+
+                $scores = $rawRows->mapWithKeys(function ($row) use ($criteriaMap) {
+                    $crit = $criteriaMap->get($row['criterion_id']);
+
+                    return [
+                        $row['criterion_id'] => [
+                            'score' => $row['score'],
+                            'criterion_name_snapshot' => $crit?->name,
+                            'max_score_snapshot' => $crit?->max_score,
+                        ],
+                    ];
+                });
                 $evaluation->criteria()->syncWithoutDetaching($scores->all());
             }
         });

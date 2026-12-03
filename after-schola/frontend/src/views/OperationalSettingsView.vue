@@ -31,6 +31,7 @@ const form = reactive({
   low_quota_alert_threshold: 1,
   makeup_credit_notice_hours: 4,
   makeup_credit_expiry_days: 60,
+  max_makeup_credits_per_cycle: 2,
   max_trial_reschedules: 2,
   streak_freeze_on_excused: true,
   report_grade_sb_min: 90,
@@ -79,6 +80,7 @@ async function saveSection(section) {
           low_quota_alert_threshold: Number(form.low_quota_alert_threshold || 1),
           makeup_credit_notice_hours: Number(form.makeup_credit_notice_hours || 4),
           makeup_credit_expiry_days: Number(form.makeup_credit_expiry_days || 60),
+          max_makeup_credits_per_cycle: Number(form.max_makeup_credits_per_cycle ?? 2),
           max_trial_reschedules: Number(form.max_trial_reschedules || 2),
           streak_freeze_on_excused: !!form.streak_freeze_on_excused,
           report_grade_sb_min: Number(form.report_grade_sb_min || 90),
@@ -158,6 +160,7 @@ onMounted(load)
       <label class="font-bold">Ambang Alert Sisa Kuota Sesi<input v-model.number="form.low_quota_alert_threshold" type="number" min="0" max="20" :class="inputCls" /></label>
       <label class="font-bold">Batas Izin Make-Up Credit (H-Jam)<input v-model.number="form.makeup_credit_notice_hours" type="number" min="0" max="72" :class="inputCls" /></label>
       <label class="font-bold">Masa Berlaku Make-Up Credit (Hari)<input v-model.number="form.makeup_credit_expiry_days" type="number" min="1" max="365" :class="inputCls" /></label>
+      <label class="font-bold">Maks. Make-Up Credit / Siklus (0 = Tanpa Batas)<input v-model.number="form.max_makeup_credits_per_cycle" type="number" min="0" max="20" :class="inputCls" /></label>
       <label class="font-bold">Maks. Reschedule Trial Mandiri<input v-model.number="form.max_trial_reschedules" type="number" min="0" max="10" :class="inputCls" /></label>
       <label class="font-bold">Skor Min. Predikat SB (%)<input v-model.number="form.report_grade_sb_min" type="number" min="50" max="100" :class="inputCls" /></label>
       <label class="font-bold">Skor Min. Predikat BSH (%)<input v-model.number="form.report_grade_bsh_min" type="number" min="30" max="99" :class="inputCls" /></label>

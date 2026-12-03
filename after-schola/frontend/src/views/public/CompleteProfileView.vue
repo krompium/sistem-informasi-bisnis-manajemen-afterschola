@@ -1,6 +1,6 @@
 <script setup>
 // Guided Post-Google Onboarding (/lengkapi-profil):
-// Captures required WhatsApp number + UU PDP consent, then guides new parents to Trial, Direct Program, or Portal.
+// Captures required WhatsApp number + UU PDP consent + optional first password, then guides parent to chosen goal.
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandLogo from '@/components/BrandLogo.vue'
@@ -17,7 +17,7 @@ const errorMessage = ref('')
 const fieldErrors = ref({})
 
 const hasExplicitRedirect = typeof route.query.redirect === 'string' && route.query.redirect.length > 0
-const nextGoal = ref(hasExplicitRedirect ? 'portal' : 'portal')
+const nextGoal = ref('portal')
 
 const GOALS = [
   { value: 'trial', icon: 'event_available', title: 'Daftar Trial Kelas Gratis', desc: 'Coba 1 sesi gratis & dapatkan evaluasi level anak.' },
@@ -28,6 +28,8 @@ const GOALS = [
 const form = reactive({
   name: auth.user?.name || '',
   phone: auth.user?.phone || '',
+  password: '',
+  password_confirmation: '',
   consent: false,
 })
 
@@ -40,12 +42,18 @@ function resolveDestination() {
 async function handleSubmit() {
   errorMessage.value = ''
   fieldErrors.value = {}
+  const payload = {
+    name: form.name,
+    phone: form.phone,
+    consent: form.consent,
+  }
+  if (form.password) {
+    payload.password = form.password
+    payload.password_confirmation = form.password_confirmation
+  }
+
   try {
-    await auth.completeProfile({
-      name: form.name,
-      phone: form.phone,
-      consent: form.consent,
-    })
+    await auth.completeProfile(payload)
     toast.success('Profil lengkap! Selamat datang di After Schola.')
     router.push(resolveDestination())
   } catch (err) {
@@ -110,6 +118,31 @@ async function handleLogout() {
             <span class="text-[11px] text-slate-500">Digunakan untuk konfirmasi jadwal trial, kelas, dan notifikasi tagihan.</span>
             <span v-if="fieldErrors.phone" class="text-xs text-red-600">{{ fieldErrors.phone[0] }}</span>
           </div>
+
+          <details v-if="!auth.hasPassword" class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <summary class="cursor-pointer text-xs font-bold text-[#0B2A5B]">
+              Buat Kata Sandi Akun (Opsional — agar bisa masuk dengan Email &amp; Password juga)
+            </summary>
+            <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <input
+                v-model="form.password"
+                type="password"
+                minlength="8"
+                autocomplete="new-password"
+                placeholder="Kata sandi (min. 8 karakter)"
+                class="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
+              />
+              <input
+                v-model="form.password_confirmation"
+                type="password"
+                minlength="8"
+                autocomplete="new-password"
+                placeholder="Ulangi kata sandi"
+                class="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
+              />
+            </div>
+            <span v-if="fieldErrors.password" class="mt-1 block text-xs text-red-600">{{ fieldErrors.password[0] }}</span>
+          </details>
 
           <div class="flex flex-col gap-2">
             <span class="text-xs font-semibold uppercase tracking-wider text-slate-700">Langkah Pertama Anda Setelah Ini</span>

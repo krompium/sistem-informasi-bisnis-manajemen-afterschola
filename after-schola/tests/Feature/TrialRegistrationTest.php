@@ -68,7 +68,7 @@ class TrialRegistrationTest extends TestCase
             'parent_email' => 'siti@example.com',
             'parent_phone' => '0812-3456-7890',
             'name' => 'Budi Santoso',
-            'education_level' => 'smp',
+            'education_level' => 'sd',
             'origin_school' => 'SMP Negeri 5 Bandung',
             'trial_slot_id' => $this->slot->id,
             'consent' => true,

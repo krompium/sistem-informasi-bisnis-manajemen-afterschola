@@ -208,8 +208,14 @@ async function save() {
 }
 
 async function lock() {
+  const counts = { hadir: 0, izin: 0, sakit: 0, alpha: 0 }
+  for (const r of roster.value) {
+    const st = r.attendance_status || (r.is_present ? 'hadir' : 'alpha')
+    counts[st] = (counts[st] || 0) + 1
+  }
+  const summaryLine = 'Ringkasan absensi — Hadir: ' + counts.hadir + ', Izin: ' + counts.izin + ', Sakit: ' + counts.sakit + ', Alpha: ' + counts.alpha + '.'
   const ok = await confirmDialog(
-    'Setelah dikunci, absensi tidak bisa diubah dan hanya koordinator yang dapat membukanya.',
+    summaryLine + ' Setelah dikunci, absensi tidak bisa diubah dan hanya koordinator yang dapat membukanya.',
     { title: 'Kunci sesi ini?', confirmText: 'Ya, kunci sesi' },
   )
   if (!ok) return
@@ -235,7 +241,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="flex w-full flex-col pb-32">
+  <div class="flex w-full flex-col pb-44 md:pb-32">
     <RouterLink to="/trainer/sesi-kelas" class="mt-space-md inline-flex items-center gap-1 self-start font-label-md text-label-md text-primary">
       <span class="material-symbols-outlined text-[18px]">arrow_back</span> Sesi Kelas
     </RouterLink>
@@ -255,7 +261,12 @@ onMounted(load)
       <!-- Link Kelas Online & Materi -->
       <section class="mb-space-md rounded-2xl bg-surface-container-lowest p-space-md shadow-sm">
         <div class="mb-space-xs flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-label-lg text-label-lg font-semibold text-on-surface">Link Kelas Online &amp; Materi</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-label-lg text-label-lg font-semibold text-on-surface">Link Kelas Online &amp; Materi</h2>
+            <span v-if="!isOnsite && !session.meeting_url" class="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-extrabold text-red-700">
+              ⚠️ Link Kelas Online Belum Diisi!
+            </span>
+          </div>
           <a v-if="session.meeting_url" :href="session.meeting_url" target="_blank" rel="noopener" class="rounded-full bg-blue-700 px-3 py-1 text-xs font-bold text-white">Buka Ruang Kelas</a>
         </div>
         <form class="grid grid-cols-1 gap-2 sm:grid-cols-3" @submit.prevent="saveLinks">
@@ -381,7 +392,7 @@ onMounted(load)
         </div>
       </div>
 
-      <div v-if="!isLocked && roster.length" class="fixed inset-x-0 bottom-0 z-30 flex gap-space-sm border-t border-surface-container bg-surface-container-lowest/95 px-space-md py-space-sm backdrop-blur">
+      <div v-if="!isLocked && roster.length" class="fixed inset-x-0 bottom-20 z-30 flex gap-space-sm md:bottom-0 border-t border-surface-container bg-surface-container-lowest/95 px-space-md py-space-sm backdrop-blur">
         <button :disabled="saving || locking" class="flex-1 rounded-xl bg-primary-container py-3 font-label-lg text-label-lg text-on-primary shadow-sm transition-all active:scale-95 disabled:opacity-60" @click="save">
           {{ saving ? 'Menyimpan...' : 'Simpan Absensi' }}
         </button>

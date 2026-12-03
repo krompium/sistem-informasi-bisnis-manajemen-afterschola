@@ -67,7 +67,7 @@ class VoucherController extends Controller
         $voucher = Voucher::create([
             ...$data,
             'branch_id' => $branchId,
-            'code' => ! empty($data['code']) ? Str::upper(trim($data['code'])) : CodeGenerator::voucher($data['name']),
+            'code' => (! empty($data['code']) && $actor->hasRole('management')) ? Str::upper(trim($data['code'])) : CodeGenerator::voucher($data['name']),
             'created_by' => $actor->id,
         ]);
 

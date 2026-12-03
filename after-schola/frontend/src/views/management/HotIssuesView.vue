@@ -1,10 +1,9 @@
 <script setup>
-// Kelola Hot Issue (Management) — pengumuman/isu mendesak yang muncul sebagai
-// popup setelah login di semua role dashboard. CRUD sederhana: buat, ubah,
-// aktif/nonaktifkan, hapus.
+// Kelola Hot Issue (Management) — dilengkapi tanggal kedaluwarsa opsional expires_at (G-03) & confirmDialog.
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
-import { formatStamp, unwrap } from '@/lib/format'
+import { confirmDialog, toast } from '@/lib/feedback'
+import { formatDateShort, formatStamp, unwrap } from '@/lib/format'
 
 const loading = ref(true)
 const issues = ref([])
@@ -13,7 +12,7 @@ const showForm = ref(false)
 const editingId = ref(null)
 const saving = ref(false)
 const formError = ref('')
-const form = reactive({ title: '', message: '', severity: 'info' })
+const form = reactive({ title: '', message: '', severity: 'info', expires_at: '' })
 
 const severityOptions = [
   { value: 'info', label: 'Info' },
@@ -38,14 +37,19 @@ async function loadIssues() {
 
 function openCreate() {
   editingId.value = null
-  Object.assign(form, { title: '', message: '', severity: 'info' })
+  Object.assign(form, { title: '', message: '', severity: 'info', expires_at: '' })
   formError.value = ''
   showForm.value = true
 }
 
 function openEdit(issue) {
   editingId.value = issue.id
-  Object.assign(form, { title: issue.title, message: issue.message, severity: issue.severity })
+  Object.assign(form, {
+    title: issue.title,
+    message: issue.message,
+    severity: issue.severity,
+    expires_at: issue.expires_at ? String(issue.expires_at).slice(0, 10) : '',
+  })
   formError.value = ''
   showForm.value = true
 }
@@ -54,10 +58,18 @@ async function submitForm() {
   saving.value = true
   formError.value = ''
   try {
+    const payload = {
+      title: form.title,
+      message: form.message,
+      severity: form.severity,
+      expires_at: form.expires_at || null,
+    }
     if (editingId.value) {
-      await api.put(`/hot-issues/${editingId.value}`, { ...form })
+      await api.put('/hot-issues/' + editingId.value, payload)
+      toast.success('Hot issue diperbarui.')
     } else {
-      await api.post('/hot-issues', { ...form })
+      await api.post('/hot-issues', payload)
+      toast.success('Hot issue dibuat & diaktifkan.')
     }
     showForm.value = false
     await loadIssues()
@@ -72,13 +84,14 @@ async function submitForm() {
 }
 
 async function toggleActive(issue) {
-  await api.put(`/hot-issues/${issue.id}`, { is_active: !issue.is_active })
+  await api.put('/hot-issues/' + issue.id, { is_active: !issue.is_active })
   await loadIssues()
 }
 
 async function removeIssue(issue) {
-  if (!confirm(`Hapus hot issue "${issue.title}"?`)) return
-  await api.delete(`/hot-issues/${issue.id}`)
+  if (!(await confirmDialog('Hapus hot issue "' + issue.title + '"?', { title: 'Hapus Hot Issue', confirmText: 'Hapus', danger: true }))) return
+  await api.delete('/hot-issues/' + issue.id)
+  toast.success('Hot issue dihapus.')
   await loadIssues()
 }
 
@@ -122,7 +135,7 @@ onMounted(loadIssues)
         :class="{ 'opacity-60': !issue.is_active }"
       >
         <div class="flex flex-wrap items-center justify-between gap-space-sm">
-          <div class="flex items-center gap-space-sm">
+          <div class="flex flex-wrap items-center gap-space-sm">
             <span class="rounded-full px-2.5 py-1 font-label-sm text-label-sm font-semibold" :class="severityCls[issue.severity]">
               {{ severityOptions.find((s) => s.value === issue.severity)?.label }}
             </span>
@@ -131,6 +144,9 @@ onMounted(loadIssues)
               :class="issue.is_active ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-surface-container text-on-surface-variant'"
             >
               {{ issue.is_active ? 'Aktif' : 'Nonaktif' }}
+            </span>
+            <span v-if="issue.expires_at" class="rounded-full bg-blue-50 px-2.5 py-1 font-label-sm text-xs font-semibold text-blue-800">
+              Berlaku s.d. {{ formatDateShort(issue.expires_at) }}
             </span>
           </div>
           <div class="flex items-center gap-space-2xs">
@@ -148,7 +164,7 @@ onMounted(loadIssues)
         <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">{{ issue.title }}</h3>
         <p class="whitespace-pre-line font-body-sm text-body-sm text-on-surface-variant">{{ issue.message }}</p>
         <span class="font-label-sm text-label-sm text-outline">
-          {{ issue.created_by ? `Oleh ${issue.created_by} • ` : '' }}{{ formatStamp(issue.created_at) }}
+          {{ issue.created_by ? 'Oleh ' + issue.created_by + ' • ' : '' }}{{ formatStamp(issue.created_at) }}
         </span>
       </div>
     </div>
@@ -191,15 +207,25 @@ onMounted(loadIssues)
               class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"
             ></textarea>
           </label>
-          <label class="flex flex-col gap-1">
-            <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tingkat</span>
-            <select
-              v-model="form.severity"
-              class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"
-            >
-              <option v-for="s in severityOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
-            </select>
-          </label>
+          <div class="grid grid-cols-1 gap-space-sm sm:grid-cols-2">
+            <label class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Tingkat</span>
+              <select
+                v-model="form.severity"
+                class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"
+              >
+                <option v-for="s in severityOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Berlaku Sampai (Opsional)</span>
+              <input
+                v-model="form.expires_at"
+                type="date"
+                class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15"
+              />
+            </label>
+          </div>
           <button
             type="submit"
             :disabled="saving"

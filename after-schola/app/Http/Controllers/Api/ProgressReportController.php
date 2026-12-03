@@ -51,6 +51,23 @@ class ProgressReportController extends Controller
         return new EvaluationResource($evaluation->load(EvaluationController::DETAIL));
     }
 
+    /** Allow trainer to recall a submitted (ditinjau) report back to draft before Coordinator reviews it (E-06). */
+    public function recall(ProgressReport $progressReport)
+    {
+        $evaluation = $progressReport->evaluation;
+        $this->authorize('update', $evaluation);
+
+        $moved = ProgressReport::whereKey($progressReport->id)
+            ->where('status', 'ditinjau')
+            ->update(['status' => 'draft']);
+
+        if (! $moved) {
+            throw ValidationException::withMessages(['status' => ['Hanya raport berstatus sedang ditinjau yang dapat ditarik kembali ke draft.']]);
+        }
+
+        return new EvaluationResource($evaluation->fresh()->load(EvaluationController::DETAIL));
+    }
+
     /** Antrian tinjau (MGT-50): default status ditinjau, yang terlama lebih dulu. */
     public function index(Request $request)
     {

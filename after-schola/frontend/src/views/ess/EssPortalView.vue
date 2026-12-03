@@ -28,6 +28,12 @@ const reimbForm = reactive({ category: 'transport', expense_date: today, amount:
 const reimbBusy = ref(false)
 
 const inputCls = 'min-h-[44px] w-full rounded-xl border border-outline-variant bg-white px-space-sm py-2 font-body-md text-on-surface'
+const unclosedPastAttendance = computed(() => {
+  const curToday = String(data.value?.today || today)
+  return (data.value?.recent_attendances || []).find(
+    (a) => a.date && String(a.date) < curToday && a.clock_in_at && !a.clock_out_at,
+  ) || null
+})
 const selectedLeaveType = computed(() => (data.value?.leave_types || []).find((t) => Number(t.id) === Number(leaveForm.leave_type_id)) || null)
 const leaveRequiresAttachment = computed(() => Boolean(selectedLeaveType.value?.requires_attachment))
 const STATUS_TONE = { pending: 'bg-amber-100 text-amber-800', approved: 'bg-emerald-100 text-emerald-800', paid: 'bg-blue-100 text-blue-800', finalized: 'bg-blue-100 text-blue-800', rejected: 'bg-red-100 text-red-700', cancelled: 'bg-slate-200 text-slate-700', hadir: 'bg-emerald-100 text-emerald-800', terlambat: 'bg-amber-100 text-amber-800' }
@@ -134,6 +140,12 @@ async function submitLeave() {
   } finally {
     leaveBusy.value = false
   }
+}
+
+function canCancelLeave(l) {
+  if (l.status === 'pending') return true
+  if (l.status === 'approved' && l.start_date && String(l.start_date) > today) return true
+  return false
 }
 
 async function cancelLeave(id) {
@@ -273,6 +285,13 @@ onMounted(load)
 
       <!-- Tab Absensi -->
       <section v-if="tab === 'attendance'" class="flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
+        <div
+          v-if="unclosedPastAttendance"
+          class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+          role="status"
+        >
+          <b>Pengingat Lupa Clock-Out:</b> Absensi Anda pada tanggal <b>{{ formatDateShort(unclosedPastAttendance.date) }}</b> (masuk {{ unclosedPastAttendance.clock_in_at }}) belum memiliki jam pulang (Clock-Out). Hubungi HR jika perlu koreksi — Anda tetap dapat melakukan Clock-In hari ini.
+        </div>
         <div v-if="data.today_attendance" class="flex flex-col gap-space-sm rounded-xl bg-emerald-50/70 p-space-md">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -322,6 +341,9 @@ onMounted(load)
       <section v-if="tab === 'leave'" class="flex flex-col gap-space-md rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
         <form class="flex flex-col gap-space-sm" @submit.prevent="submitLeave">
           <h2 class="font-headline-sm font-bold text-on-surface">Ajukan Cuti / Izin</h2>
+          <p class="rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">
+            <b>Info Hari Kerja:</b> Pemotongan saldo cuti dihitung berdasarkan <b>hari kerja saja</b> — hari Minggu dan tanggal merah (Hari Libur Nasional/Cabang) otomatis tidak mengurangi kuota cuti Anda.
+          </p>
           <div class="grid grid-cols-1 gap-space-xs sm:grid-cols-3">
             <select v-model="leaveForm.leave_type_id" required :class="inputCls">
               <option v-for="t in data.leave_types" :key="t.id" :value="t.id">{{ t.name }}</option>
@@ -347,7 +369,7 @@ onMounted(load)
             </div>
             <div class="flex items-center gap-2">
               <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold uppercase', STATUS_TONE[l.status] || 'bg-slate-200']">{{ l.status }}</span>
-              <button v-if="l.status === 'pending'" type="button" class="rounded-lg px-2 py-1 text-xs font-semibold text-error" @click="cancelLeave(l.id)">Batal</button>
+              <button v-if="canCancelLeave(l)" type="button" class="rounded-lg px-2 py-1 text-xs font-semibold text-error" @click="cancelLeave(l.id)">{{ l.status === 'approved' ? 'Batalkan & Kembalikan Saldo' : 'Batal' }}</button>
             </div>
           </div>
         </div>

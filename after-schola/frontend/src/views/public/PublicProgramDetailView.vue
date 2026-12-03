@@ -112,9 +112,12 @@ onMounted(async () => {
             <p class="text-sm font-bold text-brandNavy">{{ branch }}</p>
             <ul class="mt-2 space-y-2 text-sm text-slate-700">
               <li v-for="s in items" :key="s.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-semibold text-slate-800">{{ formatStamp(s.starts_at) }}</span>
-                  <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold', seatTone(s.remaining)]">Sisa {{ s.remaining }} kursi</span>
+                <div class="flex flex-col gap-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-semibold text-slate-800">{{ formatStamp(s.starts_at) }}</span>
+                    <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold', seatTone(s.remaining)]">Sisa {{ s.remaining }} kursi</span>
+                  </div>
+                  <span v-if="s.trainer?.name" class="text-xs font-bold text-blue-800">Pengajar: Kak {{ s.trainer.name }}</span>
                 </div>
                 <RouterLink
                   :to="{ name: 'public.trial-registration', query: { program: program.id, slot: s.id } }"

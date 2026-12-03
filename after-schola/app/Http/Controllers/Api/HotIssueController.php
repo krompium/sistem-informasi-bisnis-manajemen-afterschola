@@ -51,6 +51,7 @@ class HotIssueController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'message' => ['required', 'string'],
             'severity' => ['required', 'in:info,warning,critical'],
+            'expires_at' => ['nullable', 'date'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
         ]);
 
@@ -77,6 +78,7 @@ class HotIssueController extends Controller
             'message' => ['sometimes', 'required', 'string'],
             'severity' => ['sometimes', 'required', 'in:info,warning,critical'],
             'is_active' => ['sometimes', 'boolean'],
+            'expires_at' => ['sometimes', 'nullable', 'date'],
             'branch_id' => ['sometimes', 'nullable', 'integer', 'exists:branches,id'],
         ]);
 

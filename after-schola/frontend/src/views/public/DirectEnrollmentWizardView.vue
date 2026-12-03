@@ -50,9 +50,17 @@ const form = reactive({
   program_id: '',
   branch_id: '',
   student_name: '',
+  birth_date: '',
+  gender: 'L',
   education_level: 'sd',
   origin_class: '',
   origin_school: '',
+  parent_address: '',
+  emergency_contact_name: '',
+  emergency_contact_phone: '',
+  medical_notes: '',
+  device_readiness: 'laptop_sendiri',
+  portfolio_consent: true,
   consent: false,
 })
 
@@ -68,6 +76,8 @@ const completeForm = reactive({ name: '', phone: '', consent: false })
 // Step 4 invoice + voucher + Midtrans state
 const creatingInvoice = ref(false)
 const createdInvoice = ref(null)
+const reusedExistingInvoice = ref(false)
+const cancelingTx = ref(false)
 const gatewayMeta = ref({ provider: 'midtrans', mode: 'mock', client_key: '', is_production: false })
 const voucherInput = ref('')
 const voucherBusy = ref(false)
@@ -272,22 +282,38 @@ async function createDirectInvoice() {
   try {
     const { data } = await api.post('/parent/direct-enrollments', {
       student_name: form.student_name.trim(),
+      birth_date: form.birth_date || undefined,
+      gender: form.gender || undefined,
       education_level: form.education_level,
       origin_class: form.origin_class || undefined,
       origin_school: form.origin_school.trim(),
       program_id: Number(form.program_id),
       branch_id: Number(form.branch_id),
       parent_phone: auth.user?.phone || undefined,
+      parent_address: form.parent_address.trim() || undefined,
+      emergency_contact_name: form.emergency_contact_name.trim() || undefined,
+      emergency_contact_phone: form.emergency_contact_phone || undefined,
+      medical_notes: form.medical_notes.trim() || undefined,
+      device_readiness: form.device_readiness || undefined,
+      portfolio_consent: form.portfolio_consent,
       consent: form.consent,
     })
     createdInvoice.value = data.data?.invoice || null
+    reusedExistingInvoice.value = Boolean(data.data?.reused_existing)
+    if (createdInvoice.value?.active_gateway_tx) {
+      checkoutTx.value = createdInvoice.value.active_gateway_tx
+    }
     if (data.data?.gateway) gatewayMeta.value = data.data.gateway
 
     // If parent pre-filled a promo code before issuing the invoice, apply it right away.
-    if (createdInvoice.value && voucherInput.value.trim()) {
+    if (createdInvoice.value && !checkoutTx.value && voucherInput.value.trim()) {
       await applyVoucherCode()
     }
-    toast.success('Tagihan pendaftaran terbit! Silakan pilih metode pembayaran Midtrans.')
+    toast.success(
+      reusedExistingInvoice.value
+        ? 'Tagihan belum dibayar yang sudah ada dibuka kembali agar tidak terjadi tagihan ganda.'
+        : 'Tagihan pendaftaran terbit! Silakan pilih metode pembayaran Midtrans.',
+    )
   } catch (err) {
     stepError.value = apiErrorMessage(err, 'Gagal menerbitkan tagihan pendaftaran langsung.')
   } finally {
@@ -404,6 +430,23 @@ async function syncLiveMidtrans(showToast = true) {
     if (showToast) toast.error(apiErrorMessage(err, 'Gagal menyinkronkan status Midtrans.'))
   } finally {
     syncBusy.value = false
+  }
+}
+
+async function cancelMidtransCheckout() {
+  if (!createdInvoice.value || !checkoutTx.value) return
+  if (!(await confirmDialog('Batalkan kode bayar Midtrans (' + checkoutTx.value.order_id + ') agar Anda dapat mengganti metode pembayaran atau memasang kode promo?', { title: 'Batalkan Kode Bayar', confirmText: 'Ya, Batalkan', danger: true }))) {
+    return
+  }
+  cancelingTx.value = true
+  try {
+    await api.post('/parent/invoices/' + createdInvoice.value.id + '/checkout/' + checkoutTx.value.id + '/cancel')
+    checkoutTx.value = null
+    toast.success('Kode bayar dibatalkan. Silakan pilih metode pembayaran lain atau pasang promo.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal membatalkan kode bayar Midtrans.'))
+  } finally {
+    cancelingTx.value = false
   }
 }
 
@@ -620,8 +663,8 @@ const labelCls = 'text-xs font-semibold uppercase tracking-wider text-slate-700'
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label class="flex flex-col gap-1">
-                <span :class="labelCls">Jenjang *</span>
-                <select v-model="form.education_level" :class="inputCls" @change="form.origin_class = ''">
+                <span :class="labelCls">Jenjang * <span v-if="selectedProgram?.jenjang" class="text-[10px] font-bold text-blue-700">(Sesuai Paket {{ selectedProgram.jenjang }})</span></span>
+                <select v-model="form.education_level" :disabled="Boolean(selectedProgram?.jenjang && ['sd','smp','sma'].includes(String(selectedProgram.jenjang).toLowerCase()))" :class="inputCls" @change="form.origin_class = ''">
                   <option value="sd">SD</option>
                   <option value="smp">SMP</option>
                   <option value="sma">SMA / SMK</option>
@@ -633,10 +676,55 @@ const labelCls = 'text-xs font-semibold uppercase tracking-wider text-slate-700'
               </div>
             </div>
 
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="flex flex-col gap-1">
+                <span :class="labelCls">Tanggal Lahir Anak</span>
+                <input v-model="form.birth_date" type="date" :class="inputCls" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span :class="labelCls">Jenis Kelamin</span>
+                <select v-model="form.gender" :class="inputCls">
+                  <option value="L">Laki-laki</option>
+                  <option value="P">Perempuan</option>
+                </select>
+              </label>
+            </div>
+
             <div class="flex flex-col gap-1">
               <span :class="labelCls">Asal Sekolah (Bandung &amp; Sekitarnya) *</span>
               <SchoolCombobox v-model="form.origin_school" :education-level="form.education_level" required />
             </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="flex flex-col gap-1">
+                <span :class="labelCls">Kontak Darurat (Nama Keluarga)</span>
+                <input v-model="form.emergency_contact_name" placeholder="mis. Ayah / Nenek / Paman" :class="inputCls" />
+              </label>
+              <div class="flex flex-col gap-1">
+                <span :class="labelCls">No. HP Kontak Darurat</span>
+                <PhoneInput v-model="form.emergency_contact_phone" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="flex flex-col gap-1">
+                <span :class="labelCls">Kesiapan Perangkat Belajar</span>
+                <select v-model="form.device_readiness" :class="inputCls">
+                  <option value="laptop_sendiri">Bawa Laptop Sendiri</option>
+                  <option value="komputer_lab">Pakai Komputer Lab Cabang</option>
+                  <option value="online_laptop">Kelas Online via Laptop/PC</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span :class="labelCls">Catatan Kesehatan / Alergi (Opsional)</span>
+                <input v-model="form.medical_notes" placeholder="mis. Alergi kacang / tidak ada" :class="inputCls" />
+              </label>
+            </div>
+
+            <label class="flex flex-col gap-1">
+              <span :class="labelCls">Alamat Domisili</span>
+              <textarea v-model="form.parent_address" rows="2" placeholder="Alamat tempat tinggal saat ini" :class="inputCls"></textarea>
+            </label>
           </div>
 
           <!-- ================= TAHAP 3: AKUN ORANG TUA ================= -->
@@ -769,6 +857,9 @@ const labelCls = 'text-xs font-semibold uppercase tracking-wider text-slate-700'
 
             <!-- Active Invoice -> Apply Voucher & Midtrans Checkout -->
             <template v-else>
+              <p v-if="reusedExistingInvoice" class="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+                Tagihan pendaftaran yang belum dibayar sebelumnya otomatis dibuka kembali agar tidak terjadi tagihan ganda.
+              </p>
               <div v-if="createdInvoice.voucher_code" class="flex items-center justify-between rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
                 <span>Promo aktif: <b>{{ createdInvoice.voucher_code }}</b> (Hemat {{ formatRupiah(createdInvoice.discount_amount) }})</span>
                 <button v-if="!checkoutTx" type="button" :disabled="voucherBusy" class="font-bold text-red-700 hover:underline" @click="removeVoucherCode">Lepas</button>
@@ -803,6 +894,17 @@ const labelCls = 'text-xs font-semibold uppercase tracking-wider text-slate-700'
                 >
                   {{ checkoutBusy ? 'Membuka Midtrans…' : 'Bayar Sekarang (' + formatRupiah(createdInvoice.amount) + ')' }}
                 </button>
+
+                <div class="flex flex-col items-center gap-1 pt-1 text-center">
+                  <RouterLink
+                    to="/portal/tagihan"
+                    class="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    <span class="material-symbols-outlined text-[17px]" aria-hidden="true">upload_file</span>
+                    <span>Atau Bayar via Transfer Manual (Unggah Bukti di Halaman Tagihan) →</span>
+                  </RouterLink>
+                  <span class="text-[11px] text-slate-500">Kode Siswa &amp; PIN Portal Belajar aktif setelah pembayaran lunas dan masuk kelas.</span>
+                </div>
               </template>
 
               <!-- Active Midtrans Transaction Status -->
@@ -823,6 +925,14 @@ const labelCls = 'text-xs font-semibold uppercase tracking-wider text-slate-700'
                 </div>
                 <button v-else type="button" :disabled="simulateBusy" class="min-h-[46px] rounded-full bg-emerald-600 px-6 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60" @click="simulateMockSettlement">
                   {{ simulateBusy ? 'Memverifikasi…' : 'Simulasikan Pembayaran Lunas (Mode Mock)' }}
+                </button>
+                <button
+                  type="button"
+                  :disabled="cancelingTx"
+                  class="min-h-[40px] rounded-full border border-red-200 bg-white px-4 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                  @click="cancelMidtransCheckout"
+                >
+                  {{ cancelingTx ? 'Membatalkan…' : 'Batalkan Kode Bayar & Ganti Metode' }}
                 </button>
               </div>
             </template>

@@ -14,13 +14,16 @@ use App\Models\User;
 use App\Models\WorkShift;
 use App\Support\AuditLogger;
 use App\Support\CodeGenerator;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Kelola user internal (permission: manage users), dibatasi scope cabang pelaku.
- * Otomatis membuat profil HR + ESS untuk user staf internal baru.
+ * Menegakkan anti self-lockout, reset google_id saat email diubah, kirim ulang aktivasi, & auto-provision HR/ESS.
  */
 class UserController extends Controller
 {
@@ -42,11 +45,14 @@ class UserController extends Controller
     public function store(SaveUserRequest $request)
     {
         $data = $request->validated();
+        $phone = $request->validate(['phone' => ['nullable', 'string', 'max:30']])['phone'] ?? null;
 
         $user = User::create([
             'name' => $data['name'],
-            'email' => $data['email'],
+            'email' => Str::lower(trim($data['email'])),
+            'phone' => $phone ? trim((string) $phone) : null,
             'password' => Hash::make($data['password']),
+            'has_password' => true,
             'is_active' => $data['is_active'] ?? true,
             'branch_scope' => $data['branch_scope'],
             'subjects_taught' => $data['subjects_taught'] ?? [],
@@ -79,15 +85,59 @@ class UserController extends Controller
     public function update(SaveUserRequest $request, User $user)
     {
         $data = $request->validated();
+        $extra = $request->validate(['phone' => ['nullable', 'string', 'max:30']]);
 
+        // Prevent self-lockout and stripping the last active user manager (MF-61).
         if (array_key_exists('is_active', $data) && ! $data['is_active'] && $user->is($request->user())) {
             throw ValidationException::withMessages(['is_active' => ['Tidak bisa menonaktifkan akun sendiri.']]);
         }
 
+        if ($user->is($request->user())) {
+            if (isset($data['role']) && $data['role'] !== 'management' && $user->hasRole('management')) {
+                throw ValidationException::withMessages(['role' => ['Tidak bisa mencabut peran Management dari akun sendiri.']]);
+            }
+            if (array_key_exists('permissions', $data) && $user->can('manage users') && ! in_array('manage users', $data['permissions'] ?? [], true)) {
+                throw ValidationException::withMessages(['permissions' => ['Tidak bisa mencabut izin Kelola User (manage users) dari akun sendiri.']]);
+            }
+        }
+
+        $willLoseManageUsers = $user->is_active && $user->can('manage users') && (
+            (array_key_exists('is_active', $data) && ! $data['is_active'])
+            || (isset($data['role']) && $data['role'] !== 'management')
+            || (array_key_exists('permissions', $data) && ! in_array('manage users', $data['permissions'] ?? [], true))
+        );
+        if ($willLoseManageUsers) {
+            $otherManagers = User::where('is_active', true)
+                ->whereKeyNot($user->id)
+                ->permission('manage users')
+                ->count();
+            if ($otherManagers === 0) {
+                throw ValidationException::withMessages(['permissions' => ['Harus tetap ada minimal 1 akun aktif dengan izin Kelola User (manage users).']]);
+            }
+        }
+
+        $oldEmail = Str::lower((string) $user->email);
+        $emailChanged = false;
+        if (isset($data['email'])) {
+            $data['email'] = Str::lower(trim((string) $data['email']));
+            $emailChanged = $data['email'] !== $oldEmail;
+        }
+
         $user->fill(collect($data)->only(['name', 'email', 'is_active', 'branch_scope', 'subjects_taught', 'levels_taught', 'external_ref'])->all());
+        if ($request->has('phone')) {
+            $user->phone = $extra['phone'] ? trim((string) $extra['phone']) : null;
+        }
         if (! empty($data['password'])) {
             $user->password = Hash::make($data['password']);
+            $user->has_password = true;
         }
+
+        // Security guard (MF-01): changing staff email detaches previous Google OAuth binding & revokes old sessions.
+        if ($emailChanged) {
+            $user->google_id = null;
+            $user->avatar_url = null;
+        }
+
         $user->save();
 
         if (isset($data['role'])) {
@@ -101,7 +151,7 @@ class UserController extends Controller
         }
         $this->syncBranches($user, $request->user(), $data);
 
-        if ($user->wasChanged('is_active') && ! $user->is_active) {
+        if ($emailChanged || ($user->wasChanged('is_active') && ! $user->is_active)) {
             $user->tokens()->delete();
         }
 
@@ -112,6 +162,23 @@ class UserController extends Controller
         AuditLogger::record($request, 'user.updated', 'User', $user->id, "Memperbarui akun {$user->email} (aktif: ".($user->is_active ? 'ya' : 'tidak').')', $user->branches()->value('branches.id'));
 
         return new UserResource($user->load(self::WITH));
+    }
+
+    /** Resend password setup / activation email to a managed staff account (A-06). */
+    public function sendActivation(Request $request, User $user): JsonResponse
+    {
+        $this->authorize('view', $user);
+
+        if (! $user->is_active) {
+            throw ValidationException::withMessages(['user' => ['Aktifkan akun terlebih dahulu sebelum mengirim tautan aktivasi.']]);
+        }
+
+        Password::sendResetLink(['email' => $user->email]);
+        AuditLogger::record($request, 'user.activation_resent', 'User', $user->id, "Mengirim ulang tautan atur kata sandi ke {$user->email}", $user->branches()->value('branches.id'));
+
+        return response()->json([
+            'message' => "Tautan atur kata sandi telah dikirim ulang ke {$user->email}.",
+        ]);
     }
 
     private function ensureHrProfile(User $user, string $role): void

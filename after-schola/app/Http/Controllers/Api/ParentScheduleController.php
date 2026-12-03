@@ -7,6 +7,7 @@ use App\Http\Resources\ParentScheduleResource;
 use App\Models\ClassSession;
 use App\Models\Enrollment;
 use App\Models\StudentAbsenceNotice;
+use App\Support\OperationalPolicy;
 use Illuminate\Http\Request;
 
 /**
@@ -67,6 +68,10 @@ class ParentScheduleController extends Controller
         return ParentScheduleResource::collection($enrollments)->additional(['meta' => [
             'session_extras' => $sessionExtras,
             'enrollment_students' => $enrollmentStudents,
+            'policy' => [
+                'makeup_credit_notice_hours' => OperationalPolicy::makeupCreditNoticeHours(),
+                'max_makeup_credits_per_cycle' => OperationalPolicy::maxMakeupCreditsPerCycle(),
+            ],
         ]]);
     }
 }

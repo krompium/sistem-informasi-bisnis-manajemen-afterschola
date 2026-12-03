@@ -1,5 +1,6 @@
 <script setup>
 // Public Certificate Verification page (/verifikasi-sertifikat & /verifikasi-sertifikat/:code).
+// MF-50: Displays explicit "Sedang dalam Revisi Akademik" banner if a published report is reopened.
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/lib/api'
@@ -59,7 +60,21 @@ onMounted(() => {
         <p v-if="error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{{ error }}</p>
       </div>
 
-      <article v-if="cert" class="mt-6 flex flex-col gap-5 rounded-3xl border-2 border-emerald-500/40 bg-white p-6 shadow-lg sm:p-8">
+      <!-- MF-50: Under revision banner when report is reopened by Coordinator -->
+      <div
+        v-if="cert && (cert.status === 'under_revision' || cert.valid === false)"
+        class="mt-6 flex flex-col items-center gap-2 rounded-3xl border-2 border-amber-300 bg-amber-50 p-8 text-center shadow-md"
+        role="status"
+      >
+        <span class="material-symbols-outlined text-5xl text-amber-600" aria-hidden="true">pending_actions</span>
+        <h2 class="text-xl font-extrabold text-amber-950">Sertifikat Sedang dalam Revisi Akademik</h2>
+        <code class="rounded-lg bg-white px-3 py-1 font-mono text-xs font-bold text-amber-900">{{ cert.certificate_code }}</code>
+        <p class="mt-1 max-w-lg text-sm text-amber-900">
+          {{ cert.message || 'Sertifikat ini sedang dalam pembaruan atau revisi oleh tim Akademik After Schola. Silakan cek kembali setelah diterbitkan ulang.' }}
+        </p>
+      </div>
+
+      <article v-else-if="cert" class="mt-6 flex flex-col gap-5 rounded-3xl border-2 border-emerald-500/40 bg-white p-6 shadow-lg sm:p-8">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
             <span class="material-symbols-outlined text-[16px]">verified</span>

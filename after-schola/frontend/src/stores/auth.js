@@ -17,6 +17,8 @@ export const useAuthStore = defineStore('auth', {
     isParent: (state) => (state.user?.roles ?? []).includes('parent'),
     isFinance: (state) => (state.user?.roles ?? []).includes('finance'),
     isHr: (state) => (state.user?.roles ?? []).includes('hr'),
+    hasPassword: (state) => state.user?.has_password !== false,
+    hasGoogle: (state) => Boolean(state.user?.has_google),
     needsProfileCompletion: (state) => Boolean(state.user?.needs_profile_completion),
     canAccessManagement: (state) => {
       const roles = state.user?.roles ?? []
@@ -55,7 +57,7 @@ export const useAuthStore = defineStore('auth', {
       this.loading = true
       try {
         const { data } = await api.post('/login', {
-          email,
+          email: String(email || '').trim().toLowerCase(),
           password,
           device_name: 'web-spa',
         })
@@ -70,7 +72,11 @@ export const useAuthStore = defineStore('auth', {
     async registerParent(payload) {
       this.loading = true
       try {
-        const { data } = await api.post('/register', { ...payload, device_name: 'web-spa' })
+        const { data } = await api.post('/register', {
+          ...payload,
+          email: String(payload?.email || '').trim().toLowerCase(),
+          device_name: 'web-spa',
+        })
         this.setToken(data.token)
         this.user = data.user
         return data.user

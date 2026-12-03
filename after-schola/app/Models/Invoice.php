@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Invoice extends Model
 {
     protected $fillable = [
-        'registration_id', 'number', 'subtotal', 'discount_amount', 'voucher_id', 'voucher_code', 'amount', 'refunded_amount', 'due_date', 'status', 'refunded_at',
+        'registration_id', 'payment_bundle_id', 'number', 'subtotal', 'discount_amount', 'voucher_id', 'voucher_code', 'amount', 'refunded_amount', 'due_date', 'status', 'refunded_at',
         'issued_at', 'paid_at', 'last_reminded_at', 'void_reason',
     ];
 
@@ -32,6 +32,11 @@ class Invoice extends Model
     public function registration(): BelongsTo
     {
         return $this->belongsTo(Registration::class);
+    }
+
+    public function paymentBundle(): BelongsTo
+    {
+        return $this->belongsTo(PaymentBundle::class, 'payment_bundle_id');
     }
 
     public function voucher(): BelongsTo

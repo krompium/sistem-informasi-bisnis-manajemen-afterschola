@@ -12,6 +12,7 @@ class PaymentGatewayTransactionResource extends JsonResource
         return [
             'id' => $this->id,
             'invoice_id' => $this->invoice_id,
+            'payment_bundle_id' => $this->payment_bundle_id,
             'payment_id' => $this->payment_id,
             'provider' => $this->provider,
             'mode' => $this->mode,

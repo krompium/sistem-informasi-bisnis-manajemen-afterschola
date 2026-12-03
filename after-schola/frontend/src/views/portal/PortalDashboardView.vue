@@ -5,12 +5,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import api from '@/lib/api'
-import { downloadTrialIcs } from '@/lib/calendarIcs'
+import { downloadTrialIcs, trialGoogleCalendarUrl } from '@/lib/calendarIcs'
 import { toast } from '@/lib/feedback'
 import { formatRupiah, formatStamp } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import JourneyStepper from './JourneyStepper.vue'
 import SchoolCombobox from '@/components/SchoolCombobox.vue'
+import GradeSelect from '@/components/GradeSelect.vue'
+import PhoneInput from '@/components/PhoneInput.vue'
 import { ACTION_LABELS, actionTo, errMsg, inputCls, labelCls, toneOf } from './portalCommon'
 
 const auth = useAuthStore()
@@ -28,13 +30,13 @@ const formError = ref('')
 const programs = ref([])
 const slots = ref([])
 const programId = ref('')
-const form = reactive({ name: '', education_level: 'sd', origin_school: '', trial_slot_id: '', consent: false })
+const form = reactive({ name: '', birth_date: '', education_level: 'sd', origin_class: '', origin_school: '', trial_slot_id: '', consent: false })
 
 const directOpen = ref(false)
 const directBusy = ref(false)
 const directError = ref('')
 const branches = ref([])
-const directForm = reactive({ student_name: '', education_level: 'sd', origin_school: '', program_id: '', branch_id: '', consent: false })
+const directForm = reactive({ student_name: '', birth_date: '', education_level: 'sd', origin_class: '', origin_school: '', program_id: '', branch_id: '', emergency_contact_name: '', emergency_contact_phone: '', device_readiness: 'laptop_sendiri', consent: false })
 const pinDraft = reactive({})
 
 const AVATAR_PALETTES = [
@@ -53,6 +55,17 @@ const greeting = computed(() => {
   return 'Selamat malam'
 })
 
+function matchesLevel(prog, level) {
+  if (!level) return true
+  const pj = String(prog?.jenjang || '').toLowerCase()
+  if (!pj || pj.includes('semua') || pj.includes('all')) return true
+  if (level === 'sd') return /\bsd\b|\bmi\b/.test(pj)
+  if (level === 'smp') return /\bsmp\b|\bmts\b/.test(pj)
+  if (level === 'sma') return /\bsma\b|\bsmk\b/.test(pj)
+  return false
+}
+const filteredTrialPrograms = computed(() => programs.value.filter((p) => matchesLevel(p, form.education_level)))
+const filteredDirectPrograms = computed(() => programs.value.filter((p) => matchesLevel(p, directForm.education_level)))
 const activeChildrenCount = computed(() => children.value.filter((c) => c.stage === 'aktif').length)
 const pendingActions = computed(() => children.value.filter((c) => !!c.next_action))
 const renewalNeededCount = computed(() => (extras.value.quotas || []).filter((q) => q.needs_renewal).length)
@@ -126,8 +139,8 @@ async function addChild() {
   saving.value = true
   formError.value = ''
   try {
-    await api.post('/parent/children', { ...form })
-    Object.assign(form, { name: '', education_level: 'sd', origin_school: '', trial_slot_id: '', consent: false })
+    await api.post('/parent/children', { ...form, birth_date: form.birth_date || undefined, origin_class: form.origin_class || undefined })
+    Object.assign(form, { name: '', birth_date: '', education_level: 'sd', origin_class: '', origin_school: '', trial_slot_id: '', consent: false })
     programId.value = ''
     slots.value = []
     adding.value = false
@@ -154,6 +167,17 @@ function saveTrialToCalendar(child) {
     childName: child.name,
     programName: child.program?.name,
     branchName: child.branch?.name,
+    trainerName: child.trial_trainer?.name,
+    startsAt: child.trial_starts_at,
+  })
+}
+
+function trialGcalLink(child) {
+  return trialGoogleCalendarUrl({
+    childName: child.name,
+    programName: child.program?.name,
+    branchName: child.branch?.name,
+    trainerName: child.trial_trainer?.name,
     startsAt: child.trial_starts_at,
   })
 }
@@ -176,6 +200,10 @@ async function submitDirectEnrollment() {
   try {
     await api.post('/parent/direct-enrollments', {
       ...directForm,
+      birth_date: directForm.birth_date || undefined,
+      origin_class: directForm.origin_class || undefined,
+      emergency_contact_name: directForm.emergency_contact_name.trim() || undefined,
+      emergency_contact_phone: directForm.emergency_contact_phone || undefined,
       program_id: Number(directForm.program_id),
       branch_id: Number(directForm.branch_id),
     })
@@ -394,19 +422,36 @@ onMounted(load)
 
           <div
             v-if="child.stage === 'trial_terjadwal' && child.trial_starts_at"
-            class="flex flex-wrap items-center justify-between gap-space-xs rounded-2xl border border-blue-100 bg-blue-50/70 px-4 py-3"
+            class="flex flex-wrap items-center justify-between gap-space-xs rounded-2xl border px-4 py-3"
+            :class="child.trial_missed ? 'border-amber-300 bg-amber-50' : 'border-blue-100 bg-blue-50/70'"
           >
-            <p class="text-xs text-slate-800 sm:text-sm">
-              Jadwal trial: <b>{{ formatStamp(child.trial_starts_at) }}</b>
-            </p>
-            <button
-              type="button"
-              class="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-blue-100/60"
-              @click="saveTrialToCalendar(child)"
-            >
-              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">event_available</span>
-              <span>Simpan ke Kalender</span>
-            </button>
+            <div class="text-xs text-slate-800 sm:text-sm">
+              <p>
+                Jadwal trial: <b>{{ formatStamp(child.trial_starts_at) }}</b>
+                <span v-if="child.trial_missed" class="ml-1.5 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">Terlewat</span>
+              </p>
+              <p v-if="child.trial_trainer?.name" class="mt-0.5 text-xs font-bold text-blue-800">Pengajar Trial: Kak {{ child.trial_trainer.name }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <a
+                v-if="!child.trial_missed"
+                :href="trialGcalLink(child)"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_add_on</span>
+                <span>Google Calendar</span>
+              </a>
+              <button
+                type="button"
+                class="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-blue-100/60"
+                @click="saveTrialToCalendar(child)"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">event_available</span>
+                <span>Simpan ke Kalender</span>
+              </button>
+            </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -454,7 +499,7 @@ onMounted(load)
 
       <!-- Ringkasan Kuota Sesi, Make-Up Credit & Akses Portal Siswa -->
       <section
-        v-if="extras.quotas.length || extras.makeup_credits.length || extras.students.length"
+        v-if="extras.quotas.length || extras.makeup_credits.length || extras.students.length || children.length"
         class="flex flex-col gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -483,6 +528,10 @@ onMounted(load)
           <span class="material-symbols-outlined text-[20px] text-emerald-700" aria-hidden="true">event_repeat</span>
           <span><b>Kredit Kelas Pengganti (Make-Up):</b> {{ extras.makeup_credits.length }} kredit tersedia/terjadwal.</span>
         </div>
+
+        <p v-if="children.length > extras.students.length" class="rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-950">
+          <b>Info Portal Siswa:</b> Kode Siswa &amp; PIN 6 angka hanya tampil untuk anak yang tagihannya sudah <b>LUNAS</b> dan telah ditempatkan di kelas aktif.
+        </p>
 
         <div v-if="extras.students.length" class="flex flex-col gap-2.5 border-t border-stone-100 pt-3">
           <p class="text-xs text-stone-600">
@@ -566,11 +615,15 @@ onMounted(load)
             <button type="button" class="rounded-full p-1.5 text-stone-400 hover:bg-stone-100" @click="directOpen = false"><span class="material-symbols-outlined">close</span></button>
           </div>
           <div class="grid gap-space-sm sm:grid-cols-2">
-            <input v-model="directForm.student_name" required placeholder="Nama Anak" :class="inputCls" />
-            <select v-model="directForm.education_level" :class="inputCls"><option value="sd">SD</option><option value="smp">SMP</option><option value="sma">SMA</option></select>
+            <input v-model="directForm.student_name" required placeholder="Nama Lengkap Anak" :class="inputCls" />
+            <input v-model="directForm.birth_date" type="date" aria-label="Tanggal Lahir Anak" :class="inputCls" />
+            <select v-model="directForm.education_level" :class="inputCls" @change="directForm.program_id = ''; directForm.origin_class = ''"><option value="sd">SD</option><option value="smp">SMP</option><option value="sma">SMA</option></select>
+            <GradeSelect v-model="directForm.origin_class" :education-level="directForm.education_level" />
             <SchoolCombobox v-model="directForm.origin_school" :education-level="directForm.education_level" required />
             <select v-model="directForm.branch_id" required :class="inputCls"><option value="" disabled>Pilih Cabang</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
-            <select v-model="directForm.program_id" required :class="inputCls + ' sm:col-span-2'"><option value="" disabled>Pilih Program</option><option v-for="p in programs" :key="p.id" :value="p.id">{{ p.name }}{{ p.price ? ' — ' + formatRupiah(p.price) : '' }}</option></select>
+            <select v-model="directForm.program_id" required :class="inputCls + ' sm:col-span-2'"><option value="" disabled>Pilih Program Khusus Jenjang {{ directForm.education_level.toUpperCase() }}</option><option v-for="p in filteredDirectPrograms" :key="p.id" :value="p.id">{{ p.name }} ({{ p.jenjang }}){{ p.price ? ' — ' + formatRupiah(p.price) : '' }}</option></select>
+            <input v-model="directForm.emergency_contact_name" placeholder="Nama Kontak Darurat (Opsional)" :class="inputCls" />
+            <PhoneInput v-model="directForm.emergency_contact_phone" placeholder="No. HP Kontak Darurat" />
           </div>
           <label class="flex items-start gap-2 text-xs text-stone-700"><input v-model="directForm.consent" type="checkbox" class="mt-0.5" /> Saya menyetujui ketentuan pendaftaran langsung After Schola.</label>
           <p v-if="directError" class="rounded-xl bg-error-container px-3 py-2 text-xs text-on-error-container">{{ directError }}</p>
@@ -591,18 +644,28 @@ onMounted(load)
             <button type="button" class="rounded-full p-1.5 text-stone-400 hover:bg-stone-100" @click="adding = false"><span class="material-symbols-outlined">close</span></button>
           </div>
 
-          <div class="flex flex-col gap-1">
-            <label :class="labelCls" for="child-name">Nama anak</label>
-            <input id="child-name" v-model="form.name" required :class="inputCls" />
-          </div>
           <div class="grid gap-space-sm sm:grid-cols-2">
             <div class="flex flex-col gap-1">
+              <label :class="labelCls" for="child-name">Nama anak</label>
+              <input id="child-name" v-model="form.name" required :class="inputCls" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label :class="labelCls" for="child-birth">Tanggal lahir anak</label>
+              <input id="child-birth" v-model="form.birth_date" type="date" :class="inputCls" />
+            </div>
+          </div>
+          <div class="grid gap-space-sm sm:grid-cols-3">
+            <div class="flex flex-col gap-1">
               <label :class="labelCls" for="child-level">Jenjang</label>
-              <select id="child-level" v-model="form.education_level" :class="inputCls">
+              <select id="child-level" v-model="form.education_level" :class="inputCls" @change="programId = ''; slots = []; form.trial_slot_id = ''; form.origin_class = ''">
                 <option value="sd">SD</option>
                 <option value="smp">SMP</option>
                 <option value="sma">SMA</option>
               </select>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label :class="labelCls" for="child-class">Kelas</label>
+              <GradeSelect id="child-class" v-model="form.origin_class" :education-level="form.education_level" />
             </div>
             <div class="flex flex-col gap-1">
               <label :class="labelCls" for="child-school">Asal sekolah</label>
@@ -611,17 +674,17 @@ onMounted(load)
           </div>
           <div class="grid gap-space-sm sm:grid-cols-2">
             <div class="flex flex-col gap-1">
-              <label :class="labelCls" for="child-program">Program</label>
+              <label :class="labelCls" for="child-program">Program (Khusus {{ form.education_level.toUpperCase() }})</label>
               <select id="child-program" v-model="programId" required :class="inputCls" @change="loadSlots">
                 <option value="" disabled>Pilih program</option>
-                <option v-for="p in programs" :key="p.id" :value="p.id">{{ p.name }}</option>
+                <option v-for="p in filteredTrialPrograms" :key="p.id" :value="p.id">{{ p.name }} ({{ p.jenjang }})</option>
               </select>
             </div>
             <div class="flex flex-col gap-1">
-              <label :class="labelCls" for="child-slot">Jadwal trial</label>
+              <label :class="labelCls" for="child-slot">Jadwal trial (+ Nama Pengajar)</label>
               <select id="child-slot" v-model="form.trial_slot_id" required :disabled="!slots.length" :class="inputCls">
                 <option value="" disabled>{{ programId && !slots.length ? 'Belum ada jadwal tersedia' : 'Pilih jadwal' }}</option>
-                <option v-for="s in slots" :key="s.id" :value="s.id">{{ s.branch.name }} • {{ formatStamp(s.starts_at) }} (sisa {{ s.remaining }})</option>
+                <option v-for="s in slots" :key="s.id" :value="s.id">{{ s.branch.name }} • {{ formatStamp(s.starts_at) }}{{ s.trainer?.name ? ' • Kak ' + s.trainer.name : '' }} (sisa {{ s.remaining }})</option>
               </select>
             </div>
           </div>

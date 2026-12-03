@@ -13,9 +13,11 @@ class Registration extends Model
     use ScopedToBranch;
 
     protected $fillable = [
-        'decision_id', 'lead_id', 'branch_id', 'program_id', 'type',
-        'student_name', 'birth_date', 'origin_school', 'origin_class', 'level',
+        'decision_id', 'lead_id', 'branch_id', 'program_id', 'preferred_class_group_id', 'type',
+        'student_name', 'nickname', 'birth_date', 'gender', 'origin_school', 'origin_class', 'level',
         'parent_name', 'parent_phone', 'parent_email', 'parent_address',
+        'emergency_contact_name', 'emergency_contact_phone', 'medical_notes',
+        'device_readiness', 'prior_experience', 'portfolio_consent',
         'status', 'student_id', 'registered_by',
         'revision_note', 'verified_by', 'verified_at',
     ];
@@ -24,6 +26,7 @@ class Registration extends Model
     {
         return [
             'birth_date' => 'date',
+            'portfolio_consent' => 'boolean',
             'verified_at' => 'datetime',
         ];
     }
@@ -31,6 +34,11 @@ class Registration extends Model
     public function program(): BelongsTo
     {
         return $this->belongsTo(Program::class);
+    }
+
+    public function preferredClassGroup(): BelongsTo
+    {
+        return $this->belongsTo(ClassGroup::class, 'preferred_class_group_id');
     }
 
     public function student(): BelongsTo

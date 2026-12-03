@@ -107,7 +107,11 @@ class EnrollmentFlow
         $data['program_id'] ??= $existing?->program_id ?? $evaluation->program_id;
         $data['lead_id'] = $evaluation->lead_id;
         $data['branch_id'] = $evaluation->branch_id;
-        $data['level'] = $evaluation->level?->name ?? $existing?->level; // snapshot nama level rekomendasi
+        // MF-14: Only carry trial recommended level if registration stays on the same program as the trial.
+        $sameProgramAsTrial = (int) $data['program_id'] === (int) $evaluation->program_id;
+        $data['level'] = $sameProgramAsTrial
+            ? ($evaluation->level?->name ?? $existing?->level)
+            : (\App\Models\ProgramLevel::where('program_id', $data['program_id'])->orderBy('sort_order')->value('name') ?? null);
         $data['registered_by'] = $by->id;
 
         return Registration::updateOrCreate(['decision_id' => $evaluation->decision->id], $data);

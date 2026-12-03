@@ -19,7 +19,7 @@ class Lead extends Model
     ];
 
     protected $fillable = [
-        'name', 'education_level', 'origin_school', 'parent_email',
+        'name', 'birth_date', 'gender', 'education_level', 'origin_class', 'origin_school', 'parent_email',
         'program_id', 'branch_id', 'parent_id', 'trial_slot_id',
         'reschedule_count', 'rescheduled_at', 'status', 'note', 'consented_at',
     ];
@@ -27,6 +27,7 @@ class Lead extends Model
     protected function casts(): array
     {
         return [
+            'birth_date' => 'date',
             'consented_at' => 'datetime',
             'reschedule_count' => 'integer',
             'rescheduled_at' => 'datetime',

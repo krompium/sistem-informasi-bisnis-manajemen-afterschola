@@ -12,7 +12,7 @@ import TurnstileWidget from '@/components/TurnstileWidget.vue'
 import GoogleSignInButton from '@/components/GoogleSignInButton.vue'
 import api, { STORAGE_TOKEN_KEY } from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
-import { downloadTrialIcs } from '@/lib/calendarIcs'
+import { downloadTrialIcs, trialGoogleCalendarUrl } from '@/lib/calendarIcs'
 import { formatRupiah, formatStamp } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 
@@ -37,7 +37,8 @@ const loadingPrograms = ref(true)
 const programs = ref([])
 const slots = ref([])
 const loadingSlots = ref(false)
-const showAllLevels = ref(false)
+const resendingSetup = ref(false)
+const resendSetupMsg = ref('')
 
 const saving = ref(false)
 const result = ref(null)
@@ -49,6 +50,7 @@ const fieldErrors = ref({})
 
 const form = reactive({
   name: '',
+  birth_date: '',
   education_level: '',
   origin_class: '',
   origin_school: '',
@@ -62,18 +64,141 @@ const form = reactive({
 
 const hasLoggedInToken = computed(() => typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_TOKEN_KEY))
 const isLoggedInParent = computed(() => hasLoggedInToken.value && auth.isParent && !!auth.user)
+const isNonParentStaff = computed(() => hasLoggedInToken.value && !!auth.user && !auth.isParent)
+const slotFullError = computed(() => Boolean(fieldErrors.value.trial_slot_id?.[0]))
+
+// MF-07: Common email domain typo detector
+const EMAIL_TYPO_MAP = {
+  'gamil.com': 'gmail.com',
+  'gmial.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'yahoo.co': 'yahoo.co.id',
+  'hotmial.com': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+}
+const emailTypoSuggestion = computed(() => {
+  const raw = String(form.parent_email || '').trim().toLowerCase()
+  const at = raw.indexOf('@')
+  if (at <= 0) return ''
+  const domain = raw.slice(at + 1)
+  return EMAIL_TYPO_MAP[domain] ? raw.slice(0, at + 1) + EMAIL_TYPO_MAP[domain] : ''
+})
+
+async function resendSetupEmail() {
+  const targetEmail = String(result.value?.parent_email || form.parent_email || '').trim().toLowerCase()
+  if (!targetEmail || resendingSetup.value) return
+  resendingSetup.value = true
+  resendSetupMsg.value = ''
+  try {
+    const { data } = await api.post('/forgot-password', { email: targetEmail })
+    resendSetupMsg.value = data?.message || 'Tautan atur kata sandi telah dikirim ulang ke ' + targetEmail + '.'
+  } catch (err) {
+    resendSetupMsg.value = apiErrorMessage(err, 'Gagal mengirim ulang email atur sandi.')
+  } finally {
+    resendingSetup.value = false
+  }
+}
+
+function registerAnotherChild() {
+  result.value = null
+  form.name = ''
+  form.birth_date = ''
+  form.origin_class = ''
+  form.trial_slot_id = ''
+  formError.value = ''
+  fieldErrors.value = {}
+  resendSetupMsg.value = ''
+  step.value = 1
+}
+
+const TRIAL_DRAFT_KEY = 'as_trial_wizard_draft_v1'
+
+function saveDraftBeforeLogin() {
+  try {
+    sessionStorage.setItem(TRIAL_DRAFT_KEY, JSON.stringify({
+      name: form.name,
+      birth_date: form.birth_date,
+      education_level: form.education_level,
+      origin_class: form.origin_class,
+      origin_school: form.origin_school,
+      program_id: form.program_id,
+      trial_slot_id: form.trial_slot_id,
+    }))
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+async function restoreDraftIfAny() {
+  try {
+    const raw = sessionStorage.getItem(TRIAL_DRAFT_KEY)
+    if (!raw) return
+    const saved = JSON.parse(raw)
+    sessionStorage.removeItem(TRIAL_DRAFT_KEY)
+    if (!saved || typeof saved !== 'object') return
+    if (saved.name) form.name = saved.name
+    if (saved.birth_date) form.birth_date = saved.birth_date
+    if (saved.education_level) form.education_level = saved.education_level
+    if (saved.origin_class) form.origin_class = saved.origin_class
+    if (saved.origin_school) form.origin_school = saved.origin_school
+    if (saved.program_id) {
+      form.program_id = saved.program_id
+      await loadSlots()
+      if (saved.trial_slot_id && slots.value.some((s) => Number(s.id) === Number(saved.trial_slot_id))) {
+        form.trial_slot_id = Number(saved.trial_slot_id)
+      }
+    }
+    if (isLoggedInParent.value && form.name && form.origin_school && form.trial_slot_id) {
+      step.value = 4
+    }
+  } catch {
+    /* ignore corrupt draft */
+  }
+}
+
+async function logoutStaffToTest() {
+  await auth.logout()
+}
 const emailAlreadyRegistered = computed(() =>
   Boolean(fieldErrors.value.parent_email?.[0]?.toLowerCase().includes('sudah terdaftar')),
 )
 
+// M-34: Strict level filter — SD children only see SD programs (no fallback to SMP/SMA).
 const filteredPrograms = computed(() => {
-  if (showAllLevels.value || !form.education_level) return programs.value
+  if (!form.education_level) return []
   const lvl = form.education_level.toLowerCase()
-  const matched = programs.value.filter((p) => {
+  return programs.value.filter((p) => {
     const pj = String(p.jenjang || '').toLowerCase()
-    return !pj || pj.includes(lvl) || pj.includes('semua') || pj.includes('all')
+    if (!pj || pj.includes('semua') || pj.includes('all')) return true
+    if (lvl === 'sd') return /\bsd\b|\bmi\b/.test(pj)
+    if (lvl === 'smp') return /\bsmp\b|\bmts\b/.test(pj)
+    if (lvl === 'sma') return /\bsma\b|\bsmk\b/.test(pj)
+    return false
   })
-  return matched.length ? matched : programs.value
+})
+
+const calculatedAgeLabel = computed(() => {
+  if (!form.birth_date) return ''
+  const dob = new Date(form.birth_date + 'T00:00:00')
+  if (Number.isNaN(dob.getTime())) return ''
+  const now = new Date()
+  let years = now.getFullYear() - dob.getFullYear()
+  const mDiff = now.getMonth() - dob.getMonth()
+  if (mDiff < 0 || (mDiff === 0 && now.getDate() < dob.getDate())) years -= 1
+  return years > 0 && years < 30 ? years + ' tahun' : ''
+})
+
+const googleCalHref = computed(() => {
+  if (!result.value?.trial_slot?.starts_at) return ''
+  return trialGoogleCalendarUrl({
+    childName: result.value.name || form.name,
+    programName: result.value.trial_slot.program,
+    branchName: result.value.trial_slot.branch,
+    trainerName: result.value.trial_slot.trainer,
+    startsAt: result.value.trial_slot.starts_at,
+  })
 })
 
 const selectedProgram = computed(() => programs.value.find((p) => Number(p.id) === Number(form.program_id)) || null)
@@ -219,6 +344,7 @@ async function submit() {
     if (isLoggedInParent.value) {
       const { data } = await api.post('/parent/children', {
         name: form.name.trim(),
+        birth_date: form.birth_date || undefined,
         education_level: form.education_level,
         origin_class: form.origin_class || undefined,
         origin_school: form.origin_school.trim(),
@@ -234,6 +360,7 @@ async function submit() {
         trial_slot: {
           program: selectedProgram.value?.name || child.program?.name,
           branch: selectedSlot.value?.branch?.name || child.branch?.name,
+          trainer: selectedSlot.value?.trainer?.name || child.trial_trainer?.name || null,
           starts_at: selectedSlot.value?.starts_at || child.trial_starts_at,
         },
       }
@@ -245,6 +372,7 @@ async function submit() {
       parent_email: form.parent_email.trim(),
       parent_phone: form.parent_phone,
       name: form.name.trim(),
+      birth_date: form.birth_date || undefined,
       education_level: form.education_level,
       origin_class: form.origin_class || undefined,
       origin_school: form.origin_school.trim(),
@@ -270,6 +398,7 @@ async function submit() {
 
 onMounted(async () => {
   await Promise.all([loadPrograms(), hydrateParentIfLoggedIn()])
+  await restoreDraftIfAny()
 })
 
 const inputCls =
@@ -315,6 +444,9 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
         <div v-if="result.trial_slot" class="w-full max-w-md rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-sm text-slate-800">
           <p class="font-extrabold text-[#0B2A5B]">{{ result.name }} • {{ result.trial_slot.program }}</p>
           <p class="mt-1 text-xs text-slate-600">{{ result.trial_slot.branch }} • {{ formatStamp(result.trial_slot.starts_at) }}</p>
+          <p v-if="result.trial_slot.trainer || selectedSlot?.trainer?.name" class="mt-1 text-xs font-bold text-blue-800">
+            Pengajar Trial: Kak {{ result.trial_slot.trainer || selectedSlot?.trainer?.name }}
+          </p>
         </div>
         <p v-if="result.existing_account" class="max-w-md text-sm text-slate-600">
           Jadwal trial <b>{{ result.name }}</b> sudah ditambahkan langsung ke akun Portal Orang Tua Anda.
@@ -322,7 +454,17 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
         <p v-else class="max-w-md text-sm text-slate-600">
           Kami telah mengirim konfirmasi &amp; tautan <b>Atur Password</b> ke <b>{{ result.parent_email }}</b> serta pengingat ke WhatsApp Anda.
         </p>
-        <div class="flex w-full flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
+        <div class="flex w-full flex-wrap items-center justify-center gap-2.5 pt-2">
+          <a
+            v-if="googleCalHref"
+            :href="googleCalHref"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_add_on</span>
+            <span>Tambah ke Google Calendar</span>
+          </a>
           <button
             v-if="result.trial_slot?.starts_at"
             type="button"
@@ -339,6 +481,26 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
             {{ result.existing_account ? 'Buka Portal Orang Tua' : 'Masuk Portal Orang Tua' }}
           </RouterLink>
         </div>
+        <div class="mt-1 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-3 text-xs">
+          <button
+            v-if="!result.existing_account"
+            type="button"
+            :disabled="resendingSetup"
+            class="min-h-[38px] rounded-full border border-blue-200 bg-blue-50 px-4 font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-60"
+            @click="resendSetupEmail"
+          >
+            {{ resendingSetup ? 'Mengirim ulang…' : 'Kirim Ulang Email Atur Sandi' }}
+          </button>
+          <button
+            v-if="result.existing_account"
+            type="button"
+            class="min-h-[38px] rounded-full border border-amber-300 bg-amber-50 px-4 font-bold text-amber-950 hover:bg-amber-100"
+            @click="registerAnotherChild"
+          >
+            + Daftarkan Adik / Anak Lain
+          </button>
+        </div>
+        <p v-if="resendSetupMsg" class="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">{{ resendSetupMsg }}</p>
       </div>
 
       <!-- 4-Step Guided Wizard -->
@@ -356,6 +518,11 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
           <p class="text-sm text-slate-600">
             Coba 1 sesi tatap muka atau online bersama trainer untuk memetakan level terbaik anak sebelum mendaftar program.
           </p>
+        </div>
+
+        <div v-if="isNonParentStaff" class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950" role="status">
+          <span>Anda sedang masuk sebagai staf internal (<b>{{ auth.user?.name }}</b>). Keluar terlebih dahulu jika ingin menguji pendaftaran orang tua baru.</span>
+          <button type="button" class="rounded-full bg-[#0B2A5B] px-3.5 py-1.5 font-bold text-white" @click="logoutStaffToTest">Keluar</button>
         </div>
 
         <WizardStepper :steps="STEPS" :current-step="step" @go="goStep" />
@@ -379,13 +546,31 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
               <span class="material-symbols-outlined mt-0.5 text-[18px]">error</span>
               <span>{{ formError }}</span>
             </div>
-            <RouterLink
-              v-if="emailAlreadyRegistered"
-              :to="{ name: 'login' }"
-              class="self-start rounded-full bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
-            >
-              Masuk ke Portal Orang Tua
-            </RouterLink>
+            <div v-if="emailAlreadyRegistered || slotFullError" class="flex flex-wrap gap-2">
+              <RouterLink
+                v-if="emailAlreadyRegistered"
+                :to="{ name: 'login', query: { redirect: '/daftar-trial' } }"
+                class="rounded-full bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                @click="saveDraftBeforeLogin"
+              >
+                Masuk ke Portal Orang Tua
+              </RouterLink>
+              <button
+                v-if="slotFullError"
+                type="button"
+                class="rounded-full bg-[#0B2A5B] px-3.5 py-1.5 text-xs font-bold text-white"
+                @click="goStep(2)"
+              >
+                Pilih Slot Lain (Tahap 2)
+              </button>
+              <RouterLink
+                v-if="slotFullError && form.program_id"
+                :to="{ name: 'public.waitlist', query: { program: form.program_id } }"
+                class="rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-[#0B2A5B]"
+              >
+                Gabung Waitlist
+              </RouterLink>
+            </div>
           </div>
 
           <form class="flex flex-col gap-4" @submit.prevent="step === 4 ? submit() : nextStep()">
@@ -414,15 +599,23 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
                 <span v-if="fieldErrors.education_level" class="text-xs text-error">{{ fieldErrors.education_level[0] }}</span>
               </div>
 
-              <label class="flex flex-col gap-1">
-                <span :class="labelCls">Nama Lengkap Calon Siswa *</span>
-                <input v-model="form.name" type="text" required placeholder="Nama lengkap anak" :class="inputCls" />
-                <span v-if="fieldErrors.name" class="text-xs text-error">{{ fieldErrors.name[0] }}</span>
-              </label>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="flex flex-col gap-1">
+                  <span :class="labelCls">Nama Lengkap Calon Siswa *</span>
+                  <input v-model="form.name" type="text" required placeholder="Nama lengkap anak" :class="inputCls" />
+                  <span v-if="fieldErrors.name" class="text-xs text-error">{{ fieldErrors.name[0] }}</span>
+                </label>
+
+                <label class="flex flex-col gap-1">
+                  <span :class="labelCls">Tanggal Lahir Anak <span v-if="calculatedAgeLabel" class="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">{{ calculatedAgeLabel }}</span></span>
+                  <input v-model="form.birth_date" type="date" :class="inputCls" />
+                  <span v-if="fieldErrors.birth_date" class="text-xs text-error">{{ fieldErrors.birth_date[0] }}</span>
+                </label>
+              </div>
 
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div class="flex flex-col gap-1">
-                  <span :class="labelCls">Kelas Saat Ini (Opsional)</span>
+                  <span :class="labelCls">Kelas Saat Ini</span>
                   <GradeSelect v-model="form.origin_class" :education-level="form.education_level" />
                 </div>
                 <div class="flex flex-col gap-1">
@@ -440,14 +633,9 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
                   <h2 class="text-lg font-extrabold text-[#0B2A5B]">2. Pilih Program &amp; Jadwal Trial</h2>
                   <p class="text-xs text-slate-500">Pilih program lalu tentukan sesi jadwal trial yang masih memiliki kursi.</p>
                 </div>
-                <button
-                  v-if="form.education_level"
-                  type="button"
-                  class="text-xs font-bold text-blue-700 hover:underline"
-                  @click="showAllLevels = !showAllLevels"
-                >
-                  {{ showAllLevels ? 'Filter sesuai jenjang ' + form.education_level.toUpperCase() : 'Tampilkan semua jenjang' }}
-                </button>
+                <span v-if="form.education_level" class="rounded-full bg-blue-100 px-3 py-1 text-[11px] font-bold text-blue-900">
+                  Program Khusus Jenjang {{ form.education_level.toUpperCase() }}
+                </span>
               </div>
 
               <div v-if="loadingPrograms" class="h-24 animate-pulse rounded-2xl bg-slate-100"></div>
@@ -496,7 +684,10 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
                       <input v-model="form.trial_slot_id" type="radio" name="trial_slot" :value="s.id" class="h-4 w-4 text-blue-600" />
                       <div>
                         <b class="block text-sm text-[#0B2A5B]">{{ s.branch?.name }}</b>
-                        <span class="text-xs text-slate-600">{{ formatStamp(s.starts_at) }}</span>
+                        <span class="block text-xs text-slate-600">{{ formatStamp(s.starts_at) }}</span>
+                        <span v-if="s.trainer?.name" class="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-blue-800">
+                          Pengajar: Kak {{ s.trainer.name }}
+                        </span>
                       </div>
                     </div>
                     <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold', seatTone(s.remaining)]">Sisa {{ s.remaining }} kursi</span>
@@ -534,6 +725,10 @@ const labelCls = 'font-label-md text-xs font-semibold uppercase tracking-wider t
                 <label class="flex flex-col gap-1">
                   <span :class="labelCls">Email Aktif (Gmail Disarankan) *</span>
                   <input v-model="form.parent_email" type="email" required autocomplete="email" placeholder="nama@gmail.com" :class="inputCls" />
+                  <div v-if="emailTypoSuggestion" class="mt-1 flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950">
+                    <span>Maksud Anda <b>{{ emailTypoSuggestion }}</b>?</span>
+                    <button type="button" class="font-extrabold text-blue-700 underline" @click="form.parent_email = emailTypoSuggestion">Perbaiki</button>
+                  </div>
                   <span v-if="fieldErrors.parent_email" class="text-xs text-error">{{ fieldErrors.parent_email[0] }}</span>
                 </label>
 

@@ -11,7 +11,7 @@ class PaymentGatewayTransaction extends Model
     public const CHANNELS = ['qris', 'va_bca', 'va_bni', 'va_mandiri', 'gopay'];
 
     protected $fillable = [
-        'invoice_id', 'payment_id', 'provider', 'mode', 'order_id', 'snap_token', 'redirect_url',
+        'invoice_id', 'payment_bundle_id', 'payment_id', 'provider', 'mode', 'order_id', 'snap_token', 'redirect_url',
         'payment_type', 'channel_code', 'payment_code', 'gross_amount', 'transaction_status',
         'fraud_status', 'status_code', 'external_transaction_id', 'expires_at', 'settled_at', 'created_by',
     ];

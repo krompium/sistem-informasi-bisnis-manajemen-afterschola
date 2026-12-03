@@ -11,30 +11,24 @@ class CompleteProfileRequest extends FormRequest
         return $this->user() !== null;
     }
 
-    protected function prepareForValidation(): void
-    {
-        $this->merge([
-            'name' => is_string($this->input('name')) ? trim($this->input('name')) : $this->input('name'),
-            'phone' => is_string($this->input('phone')) ? trim($this->input('phone')) : $this->input('phone'),
-        ]);
-    }
-
     public function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'phone' => ['required', 'string', 'regex:/^[0-9+\-\s()]{8,20}$/'],
+            'phone' => ['required', 'string', 'min:8', 'max:30'],
             'consent' => ['accepted'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'name.required' => 'Nama lengkap wajib diisi.',
             'phone.required' => 'Nomor WhatsApp aktif wajib diisi.',
-            'phone.regex' => 'Format nomor WhatsApp tidak valid (gunakan 8–20 digit angka).',
-            'consent.accepted' => 'Persetujuan Kebijakan Privasi (UU PDP) wajib dicentang.',
+            'phone.min' => 'Nomor WhatsApp terlalu pendek. Pastikan nomor sudah benar.',
+            'consent.accepted' => 'Persetujuan Kebijakan Privasi (UU PDP) wajib dicentang untuk melanjutkan.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ];
     }
 }

@@ -50,6 +50,7 @@ class OperationalPolicy
             'low_quota_alert_threshold' => 1,
             'makeup_credit_notice_hours' => 4,
             'makeup_credit_expiry_days' => 60,
+            'max_makeup_credits_per_cycle' => 2,
             'max_trial_reschedules' => 2,
             'streak_freeze_on_excused' => true,
             'report_grade_sb_min' => 90,
@@ -99,6 +100,7 @@ class OperationalPolicy
     public static function lowQuotaAlertThreshold(): int { return max(0, (int) self::current()->low_quota_alert_threshold); }
     public static function makeupCreditNoticeHours(): int { return max(0, (int) self::current()->makeup_credit_notice_hours); }
     public static function makeupCreditExpiryDays(): int { return max(1, (int) self::current()->makeup_credit_expiry_days); }
+    public static function maxMakeupCreditsPerCycle(): int { return max(0, (int) (self::current()->max_makeup_credits_per_cycle ?? 2)); }
     public static function maxTrialReschedules(): int { return max(0, (int) self::current()->max_trial_reschedules); }
     public static function streakFreezeOnExcused(): bool { return (bool) self::current()->streak_freeze_on_excused; }
     public static function allowDirectEnrollment(): bool { return (bool) self::current()->allow_direct_enrollment; }

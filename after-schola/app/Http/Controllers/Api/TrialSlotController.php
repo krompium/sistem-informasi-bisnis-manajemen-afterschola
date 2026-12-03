@@ -10,6 +10,7 @@ use App\Models\Branch;
 use App\Models\Program;
 use App\Models\TrialSlot;
 use App\Models\User;
+use App\Support\TrialWaitlistNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -81,6 +82,7 @@ class TrialSlotController extends Controller
     public function store(SaveTrialSlotRequest $request)
     {
         $slot = TrialSlot::create($request->validated());
+        TrialWaitlistNotifier::notifyForSlot($slot);
 
         return (new TrialSlotResource($slot->load(self::WITH)->loadCount('leads')))->response()->setStatusCode(201);
     }
@@ -94,7 +96,25 @@ class TrialSlotController extends Controller
 
     public function update(SaveTrialSlotRequest $request, TrialSlot $trialSlot)
     {
+        $before = [
+            'starts_at' => $trialSlot->starts_at?->toIso8601String(),
+            'branch_id' => (int) $trialSlot->branch_id,
+            'trainer_id' => (int) $trialSlot->trainer_id,
+        ];
+        $wasClosed = ! $trialSlot->is_open;
         $trialSlot->update($request->validated());
+        $trialSlot->refresh();
+
+        $changed = $before['starts_at'] !== $trialSlot->starts_at?->toIso8601String()
+            || $before['branch_id'] !== (int) $trialSlot->branch_id
+            || $before['trainer_id'] !== (int) $trialSlot->trainer_id;
+
+        if ($changed) {
+            TrialWaitlistNotifier::notifySlotChanged($trialSlot);
+        }
+        if ($wasClosed && $trialSlot->is_open) {
+            TrialWaitlistNotifier::notifyForSlot($trialSlot);
+        }
 
         return new TrialSlotResource($trialSlot->load(self::WITH)->loadCount('leads'));
     }

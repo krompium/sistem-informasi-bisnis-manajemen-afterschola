@@ -7,8 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Anak dalam Portal Orang Tua: satu entitas dari trial sampai aktif (BR-01). Sebelum penempatan wujudnya Lead;
- * status tampilan (stage) diturunkan dari evaluasi, keputusan, pendaftaran, invoice, dan enrollment aktif.
+ * Child summary in Parent Portal (handles both Post-Trial & Direct Enrollment cleanly, exposes trainer & missed trial).
  *
  * @mixin Lead
  */
@@ -31,19 +30,36 @@ class ParentChildResource extends JsonResource
     {
         $evaluation = $this->trialEvaluation;
         $decision = $evaluation?->decision;
-        $registration = $decision?->registration;
+        $registration = $decision?->registration ?? $this->latestRegistration;
         [$stage, $nextAction] = $this->stage();
+        $trialMissed = $stage === 'trial_terjadwal'
+            && $this->trialSlot?->starts_at !== null
+            && $this->trialSlot->starts_at->copy()->addHours(2)->isPast();
 
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'birth_date' => $this->birth_date?->toDateString(),
+            'gender' => $this->gender,
             'education_level' => $this->education_level,
+            'origin_class' => $this->origin_class,
             'origin_school' => $this->origin_school,
-            'program' => $this->program ? ['id' => $this->program->id, 'name' => $this->program->name, 'price' => (float) $this->program->price] : null,
+            'program' => $this->program ? [
+                'id' => $this->program->id,
+                'name' => $this->program->name,
+                'jenjang' => $this->program->jenjang,
+                'price' => (float) $this->program->price,
+            ] : null,
             'branch' => $this->branch ? ['id' => $this->branch->id, 'name' => $this->branch->name] : null,
             'trial_starts_at' => $this->trialSlot?->starts_at?->toIso8601String(),
+            'trial_trainer' => $this->trialSlot?->trainer ? [
+                'id' => $this->trialSlot->trainer->id,
+                'name' => $this->trialSlot->trainer->name,
+            ] : null,
+            'trial_missed' => $trialMissed,
+            'can_cancel_trial' => $stage === 'trial_terjadwal' && $this->trial_slot_id !== null && ! $evaluation,
             'stage' => $stage,
-            'stage_label' => self::STAGE_LABELS[$stage],
+            'stage_label' => $trialMissed ? 'Jadwal trial terlewat' : self::STAGE_LABELS[$stage],
             'next_action' => $nextAction,
             'evaluation' => $evaluation ? [
                 'attendance' => $evaluation->attendance,
@@ -71,12 +87,12 @@ class ParentChildResource extends JsonResource
         ];
     }
 
-    /** @return array{0: string, 1: ?string} [stage, tindakan yang menunggu orang tua] */
+    /** @return array{0: string, 1: ?string} */
     private function stage(): array
     {
         $evaluation = $this->trialEvaluation;
         $decision = $evaluation?->decision;
-        $registration = $decision?->registration;
+        $registration = $decision?->registration ?? $this->latestRegistration;
 
         if ($registration) {
             if ($registration->student?->enrollments->contains('status', 'aktif')) {
@@ -90,12 +106,16 @@ class ParentChildResource extends JsonResource
                 default => match ($registration->activeInvoice?->status) {
                     'paid' => ['siap_dijadwalkan', null],
                     'unpaid' => ['menunggu_bayar', 'bayar'],
-                    default => ['menunggu_bayar', null], // belum ada invoice aktif (mis. di-void), Keuangan menerbitkan ulang
+                    default => ['menunggu_bayar', null],
                 },
             };
         }
 
         if (! $evaluation) {
+            if ($this->status === 'not_continued') {
+                return ['tidak_lanjut', null];
+            }
+
             return ['trial_terjadwal', null];
         }
         if ($evaluation->attendance !== 'hadir') {
@@ -105,7 +125,7 @@ class ParentChildResource extends JsonResource
         return match ($decision?->decision) {
             'lanjut' => ['siap_daftar', 'daftar'],
             'tidak' => ['tidak_lanjut', null],
-            default => ['menunggu_keputusan', 'lihat_hasil'], // belum diputuskan, atau pikir_pikir dari staf
+            default => ['menunggu_keputusan', 'lihat_hasil'],
         };
     }
 }

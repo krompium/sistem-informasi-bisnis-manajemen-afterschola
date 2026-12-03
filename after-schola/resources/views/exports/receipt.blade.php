@@ -34,7 +34,15 @@
                     <div class="brand">{{ $brand->brand_name ?? 'AfterSchola' }}</div>
                     <div class="sub">{{ $branch?->name ?? ($brand->office_address ?? '') }}</div>
                 </td>
-                <td style="text-align:right; vertical-align:top;"><span class="lunas-badge">LUNAS</span></td>
+                <td style="text-align:right; vertical-align:top;">
+                    @if(($invoice->status ?? 'paid') === 'refunded')
+                        <span class="lunas-badge" style="background:#7C3AED;">DIKEMBALIKAN (REFUND)</span>
+                    @elseif(($invoice->refunded_amount ?? 0) > 0)
+                        <span class="lunas-badge" style="background:#D97706;">LUNAS (REFUND PARSIAL)</span>
+                    @else
+                        <span class="lunas-badge">LUNAS</span>
+                    @endif
+                </td>
             </tr>
         </table>
     </div>
@@ -56,6 +64,9 @@
             <div style="font-size:9.5px; color:#475569;">Subtotal: Rp {{ number_format((float) ($invoice->subtotal ?? $invoice->amount), 0, ',', '.') }} • Diskon ({{ $invoice->voucher_code }}): -Rp {{ number_format((float) $invoice->discount_amount, 0, ',', '.') }}</div>
         @endif
         <div style="font-size:13.5px; font-weight:bold; color:{{ $primary }};">Total Dibayar: Rp {{ number_format((float) $invoice->amount, 0, ',', '.') }}</div>
+        @if(($invoice->refunded_amount ?? 0) > 0)
+            <div style="font-size:10px; color:#7C3AED; margin-top:3px;"><strong>Pengembalian Dana (Credit Note):</strong> -Rp {{ number_format((float) $invoice->refunded_amount, 0, ',', '.') }} • <strong>Nominal Bersih:</strong> Rp {{ number_format(max(0, (float) $invoice->amount - (float) $invoice->refunded_amount), 0, ',', '.') }}</div>
+        @endif
     </div>
 
     <table class="sig-tbl">

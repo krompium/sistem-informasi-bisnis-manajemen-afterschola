@@ -24,13 +24,13 @@ const editForm = reactive({
   branch_id: '', department_id: '', job_position_id: '', manager_id: '', work_shift_id: '',
   employee_code: '', employment_type: 'pkwt', employment_status: 'aktif', join_date: '', end_date: '',
   nik: '', npwp: '', ptkp_status: 'TK/0', bank_name: '', bank_account_number: '', bank_account_holder: '',
-  emergency_contact_name: '', emergency_contact_phone: '', address: '',
+  emergency_contact_name: '', emergency_contact_phone: '', address: '', reactivate_user: true,
 })
 const savingProfile = ref(false)
 
 const contractForm = reactive({
   contract_number: '', contract_type: 'pkwt', start_date: todayWib(),
-  end_date: '', base_salary: 0, status: 'active', notes: '', document: null,
+  end_date: '', base_salary: 0, status: 'active', sync_salary: true, notes: '', document: null,
 })
 const savingContract = ref(false)
 
@@ -40,6 +40,7 @@ const inputCls = 'min-h-[42px] w-full rounded-xl border border-outline-variant b
 const filteredPositions = computed(() => options.positions.filter((p) => !editForm.department_id || Number(p.department_id) === Number(editForm.department_id)))
 const availableManagers = computed(() => (options.managers || []).filter((m) => Number(m.id) !== Number(employee.value?.user_id)))
 const isOffboardingStatus = computed(() => ['resign', 'terminated'].includes(editForm.employment_status))
+const isReactivatingOffboarded = computed(() => ['resign', 'terminated'].includes(employee.value?.employment_status) && ['aktif', 'probation'].includes(editForm.employment_status))
 
 async function load() {
   loading.value = true
@@ -101,6 +102,7 @@ async function saveProfile() {
       emergency_contact_name: editForm.emergency_contact_name.trim() || null,
       emergency_contact_phone: editForm.emergency_contact_phone.trim() || null,
       address: editForm.address.trim() || null,
+      reactivate_user: !!editForm.reactivate_user,
     })
     toast.success('Profil & shift karyawan berhasil diperbarui.')
     await load()
@@ -121,6 +123,7 @@ async function addContract() {
     if (contractForm.end_date) fd.append('end_date', contractForm.end_date)
     fd.append('base_salary', String(contractForm.base_salary || 0))
     fd.append('status', contractForm.status)
+    fd.append('sync_salary', contractForm.sync_salary ? '1' : '0')
     if (contractForm.notes.trim()) fd.append('notes', contractForm.notes.trim())
     if (contractForm.document) fd.append('document', contractForm.document)
     await api.post('/hr/employees/' + employee.value.id + '/contracts', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
@@ -169,6 +172,20 @@ async function downloadProtected(url, fallbackName) {
   }
 }
 
+const resendingActivation = ref(false)
+async function resendEmployeeActivation() {
+  if (!employee.value) return
+  resendingActivation.value = true
+  try {
+    const { data } = await api.post('/hr/employees/' + employee.value.id + '/send-activation')
+    toast.success(data?.message || 'Tautan atur kata sandi telah dikirim ke email karyawan.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal mengirim ulang tautan aktivasi.'))
+  } finally {
+    resendingActivation.value = false
+  }
+}
+
 async function deleteDoc(doc) {
   if (!(await confirmDialog('Hapus dokumen ' + doc.title + ' secara permanen?', { title: 'Hapus Dokumen', confirmText: 'Hapus', danger: true }))) return
   try {
@@ -199,7 +216,18 @@ onMounted(load)
             <h1 class="font-headline-lg font-bold text-on-surface">{{ employee.user?.name }}</h1>
             <p class="text-sm text-on-surface-variant">{{ employee.employee_code }} • {{ employee.job_position?.title || 'Tanpa jabatan' }} • {{ employee.department?.name || 'Tanpa dept' }} • {{ employee.branch?.name }}</p>
           </div>
-          <span class="rounded-full bg-primary-fixed px-3 py-1 text-xs font-bold uppercase text-primary">{{ employee.employment_type }} • {{ employee.employment_status }}</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              v-if="employee.user?.is_active"
+              type="button"
+              :disabled="resendingActivation"
+              class="min-h-[34px] rounded-full border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-60"
+              @click="resendEmployeeActivation"
+            >
+              {{ resendingActivation ? 'Mengirim…' : 'Kirim Ulang Tautan Sandi' }}
+            </button>
+            <span class="rounded-full bg-primary-fixed px-3 py-1 text-xs font-bold uppercase text-primary">{{ employee.employment_type }} • {{ employee.employment_status }}</span>
+          </div>
         </div>
         <div class="grid gap-3 pt-2 text-xs sm:grid-cols-3">
           <div class="rounded-xl bg-surface-container-low p-3"><b class="block text-on-surface">Pajak &amp; Identitas</b>PTKP {{ employee.ptkp_status }} • NIK: {{ employee.nik || '-' }}<br />NPWP: {{ employee.npwp || '-' }}</div>
@@ -231,6 +259,10 @@ onMounted(load)
             <label class="font-bold sm:col-span-2">Lampiran PDF Kontrak (Opsional)<input type="file" accept=".pdf,image/jpeg,image/png" :class="inputCls" @change="contractForm.document = $event.target.files?.[0] || null" /></label>
           </div>
           <label v-if="manualContractNo && auth.isManagement" class="max-w-sm font-bold">Nomor Kontrak Custom (Opsional)<input v-model="contractForm.contract_number" placeholder="Kosongkan untuk auto-generate (PKWT/BDG/2026/001)" :class="inputCls" /></label>
+          <label class="flex items-center gap-2 font-semibold text-emerald-800">
+            <input v-model="contractForm.sync_salary" type="checkbox" class="h-4 w-4" />
+            <span>Otomatis sinkronkan Gaji Pokok Kontrak ke Struktur Gaji Payroll (F-03)</span>
+          </label>
           <div><button type="submit" :disabled="savingContract" class="min-h-[42px] rounded-xl bg-primary-container px-5 text-sm font-bold text-on-primary">Tambah Kontrak</button></div>
         </form>
         <div v-for="c in employee.contracts || []" :key="c.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container-low p-3 text-sm">
@@ -266,6 +298,10 @@ onMounted(load)
           <div v-if="isOffboardingStatus" class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900 sm:col-span-2" role="alert">
             <b>Peringatan Offboarding Otomatis:</b> Menyimpan status <b>{{ editForm.employment_status.toUpperCase() }}</b> akan otomatis menonaktifkan akun login dan mencabut seluruh sesi aktif karyawan ini.
           </div>
+          <label v-if="isReactivatingOffboarded" class="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-950 sm:col-span-2">
+            <input v-model="editForm.reactivate_user" type="checkbox" class="h-4 w-4" />
+            <span><b>Re-Aktivasi Akun (F-04):</b> Aktifkan kembali akun login karyawan ini secara otomatis saat disimpan.</span>
+          </label>
 
           <label class="text-xs font-semibold">NIP / Kode Karyawan (Otomatis — ubah manual khusus Management)<input v-model="editForm.employee_code" :readonly="!auth.isManagement" required :class="inputCls + (!auth.isManagement ? ' bg-stone-100 text-stone-500' : '')" /></label>
           <label class="text-xs font-semibold">Cabang<select v-model="editForm.branch_id" required :class="inputCls"><option v-for="b in options.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>

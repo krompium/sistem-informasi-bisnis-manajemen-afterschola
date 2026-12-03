@@ -10,6 +10,7 @@ use App\Models\ClassGroup;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Kelas reguler (Modul 6a, MGT-30). Baca: staf per cabang dan trainer per penugasan (Policy + query).
@@ -75,7 +76,16 @@ class ClassGroupController extends Controller
 
     public function update(SaveClassGroupRequest $request, ClassGroup $classGroup)
     {
-        $classGroup->update($request->validated());
+        $data = $request->validated();
+
+        // MF-33: Prevent archiving a class group while active students are still enrolled in it.
+        if ($classGroup->is_active && array_key_exists('is_active', $data) && ! $data['is_active'] && $classGroup->activeEnrollments()->exists()) {
+            throw ValidationException::withMessages([
+                'is_active' => ['Kelas masih memiliki siswa aktif. Pindahkan atau selesaikan enrollment siswa terlebih dahulu sebelum mengarsipkan kelas.'],
+            ]);
+        }
+
+        $classGroup->update($data);
 
         return new ClassGroupResource($classGroup->load(self::WITH)->loadCount('activeEnrollments'));
     }

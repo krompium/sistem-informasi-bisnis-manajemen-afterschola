@@ -11,16 +11,18 @@ use App\Notifications\TrialRegisteredNotification;
 use App\Support\EnrollmentFlow;
 use App\Support\OperationalPolicy;
 use App\Support\QontakWhatsAppService;
+use App\Support\TrialWaitlistNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
-/** Portal Orang Tua (ORT-02..05 + Patch 19/22 configurable Trial Reschedule). */
+/** Portal Orang Tua: daftar anak, anti-duplikat trial, kunci jenjang, reschedule, & batal trial (MF-08). */
 class ParentChildController extends Controller
 {
     private const WITH = [
-        'program:id,name,price', 'branch:id,name', 'trialSlot:id,starts_at',
+        'program:id,name,jenjang,price', 'branch:id,name',
+        'trialSlot:id,starts_at,trainer_id', 'trialSlot.trainer:id,name',
         'trialEvaluation.level', 'trialEvaluation.decision.registration.activeInvoice', 'trialEvaluation.decision.registration.student.enrollments',
         'latestRegistration.activeInvoice', 'latestRegistration.student.enrollments',
     ];
@@ -43,14 +45,37 @@ class ParentChildController extends Controller
     {
         $data = $request->validated();
         $parent = $request->user();
+        $normName = mb_strtolower(trim($data['name']));
+
+        // DEF-02: Anti-duplicate retry guard within 10 minutes.
+        $existingDup = Lead::where('parent_id', $parent->id)
+            ->whereRaw('LOWER(TRIM(name)) = ?', [$normName])
+            ->where('trial_slot_id', (int) $data['trial_slot_id'])
+            ->where('created_at', '>=', now()->subMinutes(10))
+            ->first();
+
+        if ($existingDup) {
+            return (new ParentChildResource($this->ownChild($request, $existingDup->id)))->response()->setStatusCode(200);
+        }
+
+        // M-34: Strict education-level compatibility check.
+        $slotCheck = TrialSlot::with('program:id,name,jenjang')->find((int) $data['trial_slot_id']);
+        if ($slotCheck?->program && ! $slotCheck->program->matchesEducationLevel($data['education_level'])) {
+            throw ValidationException::withMessages([
+                'trial_slot_id' => ["Program {$slotCheck->program->name} khusus jenjang {$slotCheck->program->jenjang}, tidak sesuai dengan jenjang ".strtoupper($data['education_level']).'.'],
+            ]);
+        }
 
         $lead = DB::transaction(function () use ($data, $parent) {
             $slot = TrialSlot::lockBookable((int) $data['trial_slot_id']);
 
             return Lead::create([
-                'name' => $data['name'],
+                'name' => trim($data['name']),
+                'birth_date' => $data['birth_date'] ?? null,
+                'gender' => $data['gender'] ?? null,
                 'education_level' => $data['education_level'],
-                'origin_school' => $data['origin_school'],
+                'origin_class' => ! empty($data['origin_class']) ? trim((string) $data['origin_class']) : null,
+                'origin_school' => trim($data['origin_school']),
                 'parent_email' => $parent->email,
                 'parent_id' => $parent->id,
                 'branch_id' => $slot->branch_id,
@@ -108,6 +133,14 @@ class ParentChildController extends Controller
             throw ValidationException::withMessages(['trial_slot_id' => ['Anak sudah menghadiri dan dievaluasi pada sesi trial sehingga tidak perlu dijadwalkan ulang.']]);
         }
 
+        $slotCheck = TrialSlot::with('program:id,name,jenjang')->find((int) $data['trial_slot_id']);
+        if ($slotCheck?->program && ! $slotCheck->program->matchesEducationLevel($lead->education_level)) {
+            throw ValidationException::withMessages([
+                'trial_slot_id' => ["Program {$slotCheck->program->name} khusus jenjang {$slotCheck->program->jenjang}, tidak sesuai dengan jenjang ".strtoupper((string) $lead->education_level).'.'],
+            ]);
+        }
+
+        $oldSlotId = $lead->trial_slot_id;
         DB::transaction(function () use ($lead, $data) {
             $slot = TrialSlot::lockBookable((int) $data['trial_slot_id']);
             if ($lead->trialEvaluation && $lead->trialEvaluation->attendance !== 'hadir') {
@@ -123,6 +156,7 @@ class ParentChildController extends Controller
             ]);
         });
 
+        TrialWaitlistNotifier::notifyForSlotId($oldSlotId);
         $fresh = $this->ownChild($request, $child);
         try {
             $parent = $request->user();
@@ -142,6 +176,33 @@ class ParentChildController extends Controller
         }
 
         return new ParentChildResource($fresh);
+    }
+
+    /** Cancel a scheduled trial before evaluation and release the reserved seat immediately (MF-08). */
+    public function cancelTrial(Request $request, int $child)
+    {
+        $lead = $this->ownChild($request, $child);
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if (! $lead->trial_slot_id) {
+            throw ValidationException::withMessages(['trial' => ['Anak ini tidak sedang memiliki jadwal trial aktif.']]);
+        }
+        if ($lead->trialEvaluation) {
+            throw ValidationException::withMessages(['trial' => ['Trial sudah dievaluasi sehingga tidak dapat dibatalkan.']]);
+        }
+
+        $oldSlotId = $lead->trial_slot_id;
+        $reason = trim((string) ($data['reason'] ?? '')) ?: 'Dibatalkan oleh Orang Tua';
+        $lead->update([
+            'trial_slot_id' => null,
+            'status' => 'not_continued',
+            'note' => trim(($lead->note ? $lead->note."\n" : '').'Batal trial: '.$reason),
+        ]);
+        TrialWaitlistNotifier::notifyForSlotId($oldSlotId);
+
+        return new ParentChildResource($this->ownChild($request, $child));
     }
 
     private function ownChild(Request $request, int $id): Lead

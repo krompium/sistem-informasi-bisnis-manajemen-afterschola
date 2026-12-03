@@ -6,16 +6,17 @@ use App\Models\Invoice;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Validation\ValidationException;
 
-/** Official Receipt PDF for paid invoices backed by BrandStudio (Global/Finance logo, signature & stamp). */
+/** Official Receipt / Credit Note PDF for paid and refunded invoices backed by BrandStudio. */
 class ReceiptPdf
 {
     public function download(Invoice $invoice)
     {
-        if ($invoice->status !== 'paid') {
-            throw ValidationException::withMessages(['status' => ['Kuitansi hanya tersedia untuk invoice yang sudah lunas.']]);
+        if (! in_array($invoice->status, ['paid', 'refunded'], true)) {
+            throw ValidationException::withMessages(['status' => ['Kuitansi hanya tersedia untuk invoice yang sudah lunas atau di-refund.']]);
         }
 
-        $invoice->load('registration.program', 'registration.branch');
+        $invoice->load('registration.program', 'registration.branch', 'refunds');
+        $prefix = $invoice->status === 'refunded' ? 'credit-note-' : 'kuitansi-';
 
         return Pdf::loadView('exports.receipt', [
             'invoice' => $invoice,
@@ -24,6 +25,6 @@ class ReceiptPdf
             'payment' => $invoice->payments()->where('status', 'confirmed')->latest('id')->first(),
             'refundPolicy' => OperationalPolicy::current()->refund_policy_summary,
         ] + BrandStudio::pdfContext('receipt'))->setPaper('a5', 'landscape')
-            ->download('kuitansi-'.str_replace('/', '-', $invoice->number).'.pdf');
+            ->download($prefix.str_replace('/', '-', $invoice->number).'.pdf');
     }
 }

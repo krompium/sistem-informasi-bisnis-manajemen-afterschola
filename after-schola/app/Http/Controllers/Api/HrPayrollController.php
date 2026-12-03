@@ -218,6 +218,22 @@ class HrPayrollController extends Controller
             throw ValidationException::withMessages(['employees' => ['Tidak ada karyawan aktif pada cakupan cabang ini.']]);
         }
 
+        // MF-55: Prevent Double Payroll across Global (branch_id=null) and Branch-scoped runs for same period & run_type.
+        $alreadyPaidEmpIds = PayrollItem::whereIn('employee_profile_id', $employees->pluck('id')->all())
+            ->whereHas('payrollRun', fn ($q) => $q->where('period_month', $data['period_month'])->where('run_type', $runType))
+            ->pluck('employee_profile_id')
+            ->unique()
+            ->all();
+
+        if ($alreadyPaidEmpIds !== []) {
+            $employees = $employees->reject(fn (EmployeeProfile $e) => in_array($e->id, $alreadyPaidEmpIds, true))->values();
+            if ($employees->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'period_month' => ["Seluruh karyawan pada cakupan ini sudah masuk ke payroll run lain untuk periode {$data['period_month']} ({$runType})."],
+                ]);
+            }
+        }
+
         $run = DB::transaction(function () use ($actor, $branchId, $data, $runType, $periodStart, $periodEnd, $yearPrefix, $employees) {
             $run = PayrollRun::create([
                 'branch_id' => $branchId,
@@ -577,12 +593,26 @@ class HrPayrollController extends Controller
             $lines[] = implode(',', array_map(fn ($v) => '"'.str_replace('"', '""', (string) $v).'"', $cols));
         }
 
+        // MF-58: Detect missing bank details before transfer export; strict=1 blocks with 422 listing names.
+        $missingBank = $items
+            ->filter(fn (PayrollItem $i) => (float) $i->net_salary > 0 && (blank($i->bank_name) || blank($i->bank_account_number)))
+            ->pluck('employee_name')
+            ->values()
+            ->all();
+
+        if ($request->boolean('strict') && $missingBank !== []) {
+            throw ValidationException::withMessages([
+                'bank_account' => ['Lengkapi data rekening bank terlebih dahulu untuk: '.implode(', ', $missingBank).'.'],
+            ]);
+        }
+
         $csv = "\xEF\xBB\xBF".implode("\r\n", $lines)."\r\n";
         $filename = 'transfer-bank-'.$payrollRun->period_month.'-'.($payrollRun->branch?->code ?? 'ALL').'.csv';
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Missing-Bank-Count' => (string) count($missingBank),
         ]);
     }
 

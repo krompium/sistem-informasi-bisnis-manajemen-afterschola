@@ -268,12 +268,14 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::post('/children/{child}/registration/submit', [ParentRegistrationController::class, 'submit'])->whereNumber('child');
         Route::get('/schedule', [ParentScheduleController::class, 'index']);
         Route::post('/absence-notices', [StudentAbsenceNoticeController::class, 'storeByParent']);
+        Route::delete('/absence-notices/{notice}', [StudentAbsenceNoticeController::class, 'cancelByParent'])->whereNumber('notice');
         Route::post('/direct-enrollments', [ParentDirectEnrollmentController::class, 'store']);
         Route::get('/learning-extras', [ParentDirectEnrollmentController::class, 'learningExtras']);
         Route::put('/students/{student}/portal-pin', [StudentPortalController::class, 'configurePinByParent']);
         Route::get('/lms', [LmsModuleController::class, 'parentOverview']);
         Route::post('/modules/{module}/submissions', [LmsModuleController::class, 'submitByParent'])->whereNumber('module');
         Route::post('/children/{child}/reschedule', [ParentChildController::class, 'reschedule'])->whereNumber('child');
+        Route::post('/children/{child}/cancel-trial', [ParentChildController::class, 'cancelTrial'])->whereNumber('child');
         Route::get('/children/{child}/learning-journal', ParentLearningJournalController::class)->whereNumber('child');
         Route::get('/children/{child}/reports', [ParentReportController::class, 'index'])->whereNumber('child');
         Route::post('/children/{child}/renewal', ParentRenewalController::class)->whereNumber('child');
@@ -281,9 +283,12 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/reports/{evaluation}/certificate/pdf', [ParentReportController::class, 'certificatePdf'])->whereNumber('evaluation');
         Route::get('/invoices', [ParentInvoiceController::class, 'index']);
         Route::post('/invoices/{invoice}/payments', [ParentInvoiceController::class, 'pay'])->whereNumber('invoice');
+        Route::delete('/invoices/{invoice}/payments/{payment}', [ParentInvoiceController::class, 'cancelManualPayment'])->whereNumber('invoice');
         Route::post('/invoices/{invoice}/apply-voucher', [ParentInvoiceController::class, 'applyVoucher'])->whereNumber('invoice');
         Route::delete('/invoices/{invoice}/voucher', [ParentInvoiceController::class, 'removeVoucher'])->whereNumber('invoice');
+        Route::post('/checkout-bundle', [ParentInvoiceController::class, 'checkoutBundle']);
         Route::post('/invoices/{invoice}/checkout', [ParentInvoiceController::class, 'checkout'])->whereNumber('invoice');
+        Route::post('/invoices/{invoice}/checkout/{transaction}/cancel', [ParentInvoiceController::class, 'cancelCheckout'])->whereNumber('invoice');
         Route::post('/invoices/{invoice}/checkout/{transaction}/simulate', [ParentInvoiceController::class, 'simulateCheckout'])->whereNumber('invoice');
         Route::post('/invoices/{invoice}/checkout/{transaction}/sync', [ParentInvoiceController::class, 'syncCheckout'])->whereNumber('invoice');
         Route::get('/invoices/{invoice}/receipt', [ParentInvoiceController::class, 'receipt'])->whereNumber('invoice');
@@ -335,6 +340,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::post('/users', [UserController::class, 'store']);
         Route::get('/users/{user}', [UserController::class, 'show']);
         Route::match(['put', 'patch'], '/users/{user}', [UserController::class, 'update']);
+        Route::post('/users/{user}/send-activation', [UserController::class, 'sendActivation']);
         // Tidak ada DELETE: user dinonaktifkan lewat is_active (MGT-04).
     });
 
@@ -522,6 +528,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::post('/evaluations', [EvaluationController::class, 'store']);
         Route::put('/evaluations/{evaluation}', [EvaluationController::class, 'update']);
         Route::post('/progress-reports/{progress_report}/submit', [ProgressReportController::class, 'submit']);
+        Route::post('/progress-reports/{progress_report}/recall', [ProgressReportController::class, 'recall']);
     });
     // Tinjau raport (Modul 9b, MGT-50/51): koordinator dengan `review reports`, per cabang.
     Route::middleware('permission:review reports')->group(function () {
@@ -582,6 +589,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/employees', [HrEmployeeController::class, 'index']);
         Route::post('/employees', [HrEmployeeController::class, 'store']);
         Route::post('/employees/sync-users', [HrEmployeeController::class, 'syncUsers']);
+        Route::post('/employees/{employee}/send-activation', [HrEmployeeController::class, 'sendActivation']);
         Route::get('/employees/{employee}', [HrEmployeeController::class, 'show']);
         Route::put('/employees/{employee}', [HrEmployeeController::class, 'update']);
         Route::post('/employees/{employee}/contracts', [HrContractDocumentController::class, 'storeContract']);
@@ -607,6 +615,7 @@ Route::middleware(['auth:sanctum', 'full.token'])->group(function () {
         Route::get('/leaves', [HrLeaveOvertimeController::class, 'leaves']);
         Route::post('/leaves/{leave}/approve', [HrLeaveOvertimeController::class, 'approveLeave']);
         Route::post('/leaves/{leave}/reject', [HrLeaveOvertimeController::class, 'rejectLeave']);
+        Route::post('/leaves/{leave}/cancel', [HrLeaveOvertimeController::class, 'cancelLeave']);
         Route::get('/leaves/{leave}/attachment', [HrLeaveOvertimeController::class, 'downloadLeaveAttachment']);
         Route::get('/overtimes', [HrLeaveOvertimeController::class, 'overtimes']);
         Route::post('/overtimes/{overtime}/approve', [HrLeaveOvertimeController::class, 'approveOvertime']);

@@ -185,8 +185,15 @@ class HrRecruitmentController extends Controller
         if (in_array($application->stage, ['hired', 'rejected'], true)) {
             throw ValidationException::withMessages(['stage' => ['Kandidat ini tidak dapat diproses hire (sudah hired/rejected).']]);
         }
-        if (User::where('email', $application->email)->exists()) {
-            throw ValidationException::withMessages(['email' => ['Email pelamar sudah terdaftar sebagai akun pengguna di sistem.']]);
+        $normEmail = Str::lower(trim((string) $application->email));
+        $existingUser = User::whereRaw('LOWER(email) = ?', [$normEmail])->first();
+        $existingParentUser = null;
+        if ($existingUser) {
+            // MF-56: Allow hiring an existing Parent safely (keep parent role!), still reject existing staff accounts.
+            if ($existingUser->hasAnyRole(['management', 'hr', 'finance', 'trainer', 'developer']) || EmployeeProfile::where('user_id', $existingUser->id)->exists()) {
+                throw ValidationException::withMessages(['email' => ['Email pelamar sudah terdaftar sebagai akun staf/karyawan di sistem.']]);
+            }
+            $existingParentUser = $existingUser;
         }
 
         $posting = $application->jobPosting;
@@ -210,17 +217,25 @@ class HrRecruitmentController extends Controller
             $data['contract_number'] = CodeGenerator::contract($posting->employment_type, $application->branch_id);
         }
 
-        [$user, $employee] = DB::transaction(function () use ($actor, $application, $posting, $data) {
-            $user = User::create([
-                'name' => $application->applicant_name,
-                'email' => $application->email,
-                'phone' => $application->phone,
-                'password' => Hash::make(Str::random(24)),
-                'is_active' => true,
-                'branch_scope' => 'assigned',
-            ]);
-            $user->assignRole($data['role']);
-            $user->branches()->sync([$application->branch_id]);
+        [$user, $employee] = DB::transaction(function () use ($actor, $application, $posting, $data, $existingParentUser, $normEmail) {
+            if ($existingParentUser) {
+                $user = $existingParentUser;
+                $user->update(['branch_scope' => $user->branch_scope ?: 'assigned']);
+                $user->assignRole($data['role']); // Preserves existing 'parent' role!
+                $user->branches()->syncWithoutDetaching([$application->branch_id]);
+            } else {
+                $user = User::create([
+                    'name' => $application->applicant_name,
+                    'email' => $normEmail,
+                    'phone' => $application->phone,
+                    'password' => Hash::make(Str::random(24)),
+                    'has_password' => false,
+                    'is_active' => true,
+                    'branch_scope' => 'assigned',
+                ]);
+                $user->assignRole($data['role']);
+                $user->branches()->sync([$application->branch_id]);
+            }
 
             $employee = EmployeeProfile::create([
                 'user_id' => $user->id,
@@ -269,8 +284,10 @@ class HrRecruitmentController extends Controller
             return [$user, $employee];
         });
 
-        // Send SPA password setup link via standard Laravel Password Broker.
-        Password::sendResetLink(['email' => $user->email]);
+        // Send SPA password setup link only for brand-new accounts (existing parents keep their password).
+        if (! $existingParentUser) {
+            Password::sendResetLink(['email' => $user->email]);
+        }
 
         return response()->json([
             'data' => [

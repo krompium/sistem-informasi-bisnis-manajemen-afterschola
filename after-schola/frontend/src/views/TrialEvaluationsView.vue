@@ -5,6 +5,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/lib/api'
 import { formatDate, formatStamp, unwrap } from '@/lib/format'
+import { confirmDialog, toast } from '@/lib/feedback'
 
 const loading = ref(true)
 const items = ref([])
@@ -129,12 +130,13 @@ async function submitForm() {
 }
 
 async function removeItem(item) {
-  if (!confirm(`Hapus evaluasi trial "${item.participant_name}"?`)) return
+  if (!(await confirmDialog('Hapus evaluasi trial "' + item.participant_name + '"?', { title: 'Hapus Evaluasi Trial', confirmText: 'Hapus', danger: true }))) return
   try {
-    await api.delete(`/trial-evaluations/${item.id}`)
+    await api.delete('/trial-evaluations/' + item.id)
+    toast.success('Evaluasi trial dihapus.')
     await load()
   } catch {
-    alert('Gagal menghapus evaluasi.')
+    toast.error('Gagal menghapus evaluasi.')
   }
 }
 
@@ -142,6 +144,18 @@ onMounted(load)
 
 const inputCls =
   'rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15'
+
+function participantAgeLabel(dobStr) {
+  if (!dobStr) return ''
+  const dob = new Date(String(dobStr).slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(dob.getTime())) return ''
+  const now = new Date()
+  let y = now.getFullYear() - dob.getFullYear()
+  const md = now.getMonth() - dob.getMonth()
+  if (md < 0 || (md === 0 && now.getDate() < dob.getDate())) y -= 1
+  return y > 0 && y < 30 ? y + ' thn' : ''
+}
+
 </script>
 
 <template>
@@ -178,7 +192,7 @@ const inputCls =
         <div v-for="p in slot.participants" :key="p.lead_id" class="flex items-center justify-between gap-space-sm rounded-xl bg-surface-container-low px-space-md py-space-xs">
           <div class="flex min-w-0 flex-col">
             <span class="truncate font-label-lg text-label-lg text-on-surface">{{ p.name }}</span>
-            <span class="truncate font-label-sm text-label-sm text-on-surface-variant">{{ p.origin_school }}</span>
+            <span class="truncate font-label-sm text-label-sm text-on-surface-variant">{{ p.origin_school }}<template v-if="p.origin_class"> • {{ p.origin_class }}</template><template v-if="participantAgeLabel(p.birth_date)"> • {{ participantAgeLabel(p.birth_date) }}</template></span>
           </div>
           <div class="flex shrink-0 items-center gap-space-xs">
             <span v-if="p.evaluation_id" class="rounded-full bg-[#D1FAE5] px-2.5 py-1 font-label-sm text-label-sm font-semibold text-[#065F46]">

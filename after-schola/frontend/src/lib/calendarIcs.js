@@ -1,4 +1,4 @@
-// Pure frontend RFC 5545 (.ics) generator for adding trial & class schedules to phone/desktop calendars.
+// Calendar helpers: 1-Click Google Calendar deep-link (DEF-01) + RFC 5545 (.ics) for Apple/Outlook.
 function toUtcStamp(date) {
   const pad = (n) => String(n).padStart(2, '0')
   return (
@@ -13,6 +13,47 @@ function escapeIcs(text) {
     .replace(/\r?\n/g, '\\n')
     .replace(/,/g, '\\,')
     .replace(/;/g, '\\;')
+}
+
+/** Build an official Google Calendar pre-filled event URL (opens directly in Google Calendar app/browser). */
+export function buildGoogleCalendarUrl({ title, start, end, location = '', description = '' }) {
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: title || 'Jadwal After Schola',
+    dates: toUtcStamp(start) + '/' + toUtcStamp(end),
+    ctz: 'Asia/Jakarta',
+  })
+  if (location) params.set('location', location)
+  if (description) params.set('details', description)
+  return 'https://calendar.google.com/calendar/render?' + params.toString()
+}
+
+export function trialGoogleCalendarUrl({ childName, programName, branchName, trainerName, startsAt }) {
+  const start = new Date(startsAt)
+  const end = new Date(start.getTime() + 60 * 60 * 1000)
+  return buildGoogleCalendarUrl({
+    title: 'Trial After Schola: ' + (programName || 'Kelas Trial') + ' (' + (childName || 'Calon Siswa') + ')',
+    start,
+    end,
+    location: branchName || 'Cabang After Schola',
+    description:
+      'Sesi Trial Gratis ' + (childName || '') +
+      (programName ? ' — Program ' + programName : '') +
+      (trainerName ? ' bersama Kak ' + trainerName : '') +
+      '. Mohon hadir 10 menit sebelum sesi dimulai.',
+  })
+}
+
+export function sessionGoogleCalendarUrl({ studentName, className, programName, branchName, meetingNo, date, startTime, endTime, mode, trainer }) {
+  const start = new Date(date + 'T' + String(startTime).slice(0, 5) + ':00+07:00')
+  const end = new Date(date + 'T' + String(endTime).slice(0, 5) + ':00+07:00')
+  return buildGoogleCalendarUrl({
+    title: 'After Schola: ' + className + ' (' + studentName + ')',
+    start,
+    end,
+    location: mode === 'online' ? 'Kelas Online After Schola' : branchName || 'Cabang After Schola',
+    description: (programName || 'Program Reguler') + ' — Pertemuan ' + meetingNo + (trainer ? ' bersama ' + trainer : ''),
+  })
 }
 
 export function buildIcsEvent({ uid, title, start, end, location = '', description = '' }) {
@@ -62,7 +103,7 @@ export function downloadSessionIcs({ id, studentName, className, programName, br
   triggerDownload(ics, 'jadwal-' + date + '-p' + meetingNo + '.ics')
 }
 
-export function downloadTrialIcs({ id, childName, programName, branchName, startsAt }) {
+export function downloadTrialIcs({ id, childName, programName, branchName, trainerName, startsAt }) {
   const start = new Date(startsAt)
   const end = new Date(start.getTime() + 60 * 60 * 1000)
   const ics = buildIcsEvent({
@@ -71,7 +112,7 @@ export function downloadTrialIcs({ id, childName, programName, branchName, start
     start,
     end,
     location: branchName || 'Cabang After Schola',
-    description: 'Jadwal kelas trial ' + childName + ' di After Schola.',
+    description: 'Jadwal kelas trial ' + childName + (trainerName ? ' bersama Kak ' + trainerName : '') + ' di After Schola.',
   })
   triggerDownload(ics, 'trial-' + id + '.ics')
 }

@@ -18,6 +18,8 @@ class StoreChildRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'education_level' => ['required', 'in:sd,smp,sma'],
             'origin_school' => ['required', 'string', 'max:255'],
+            'birth_date' => ['nullable', 'date', 'before:today', 'after:1995-01-01'],
+            'gender' => ['nullable', 'in:L,P'],
             'origin_class' => ['nullable', 'string', 'max:60'],
             'trial_slot_id' => ['required', 'integer', 'exists:trial_slots,id'],
             'consent' => ['accepted'],

@@ -78,8 +78,16 @@ class InvoiceController extends Controller
         }
 
         DB::transaction(function () use ($invoice, $data) {
-            $invoice->update(['status' => 'void', 'void_reason' => $data['reason']]);
-            $invoice->registration->update([
+            $locked = Invoice::lockForUpdate()->findOrFail($invoice->id);
+            // MF-21: Return voucher quota when an unpaid invoice is voided.
+            if ($locked->voucher_id) {
+                $v = \App\Models\Voucher::lockForUpdate()->find($locked->voucher_id);
+                if ($v && $v->used_count > 0) {
+                    $v->decrement('used_count');
+                }
+            }
+            $locked->update(['status' => 'void', 'void_reason' => $data['reason']]);
+            $locked->registration->update([
                 'status' => 'menunggu_verifikasi',
                 'verified_by' => null,
                 'verified_at' => null,
@@ -139,6 +147,23 @@ class InvoiceController extends Controller
                 $updates['status'] = 'refunded';
             }
             $locked->update($updates);
+
+            // C-03 & MF-43: Full 100% refund releases active enrollment & revokes Student Portal tokens if no other active class.
+            if (($updates['status'] ?? null) === 'refunded' && $request->boolean('release_enrollment', true)) {
+                $reg = $locked->registration;
+                if ($reg?->student_id) {
+                    \App\Models\Enrollment::where('student_id', $reg->student_id)
+                        ->where('status', 'aktif')
+                        ->whereHas('classGroup', fn ($q) => $q->where('program_id', $reg->program_id)->where('branch_id', $reg->branch_id))
+                        ->update(['status' => 'selesai']);
+
+                    $stillActive = \App\Models\Enrollment::where('student_id', $reg->student_id)->where('status', 'aktif')->exists();
+                    if (! $stillActive) {
+                        \App\Models\Student::whereKey($reg->student_id)->update(['pin_enabled' => false]);
+                        DB::table('student_portal_tokens')->where('student_id', $reg->student_id)->delete();
+                    }
+                }
+            }
 
             return $refund;
         });

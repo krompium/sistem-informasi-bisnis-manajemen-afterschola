@@ -3,7 +3,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '@/lib/api'
-import { toast } from '@/lib/feedback'
+import { confirmDialog, toast } from '@/lib/feedback'
+import { trialGoogleCalendarUrl } from '@/lib/calendarIcs'
 import { formatDateShort, formatRupiah, formatStamp } from '@/lib/format'
 import JourneyStepper from './JourneyStepper.vue'
 import { errMsg, inputCls, labelCls, scoreBadge, toneOf } from './portalCommon'
@@ -25,6 +26,45 @@ const rescheduleOpen = ref(false)
 const rescheduleSlots = ref([])
 const rescheduleSlotId = ref('')
 const rescheduleBusy = ref(false)
+const cancelTrialBusy = ref(false)
+
+async function cancelTrialSchedule() {
+  if (!(await confirmDialog('Batalkan jadwal trial ' + child.value.name + '? Kursi jadwal akan dilepas kembali untuk peserta lain.', { title: 'Batalkan Jadwal Trial', confirmText: 'Ya, Batalkan Trial', danger: true }))) {
+    return
+  }
+  cancelTrialBusy.value = true
+  try {
+    const { data } = await api.post('/parent/children/' + route.params.id + '/cancel-trial', { reason: 'Dibatalkan orang tua dari Portal' })
+    child.value = data.data
+    toast.success('Jadwal trial dibatalkan dan kursi telah dilepas.')
+  } catch (err) {
+    toast.error(errMsg(err, 'Gagal membatalkan jadwal trial.'))
+  } finally {
+    cancelTrialBusy.value = false
+  }
+}
+
+const childAgeLabel = computed(() => {
+  if (!child.value?.birth_date) return ''
+  const dob = new Date(child.value.birth_date + 'T00:00:00')
+  if (Number.isNaN(dob.getTime())) return ''
+  const now = new Date()
+  let y = now.getFullYear() - dob.getFullYear()
+  const md = now.getMonth() - dob.getMonth()
+  if (md < 0 || (md === 0 && now.getDate() < dob.getDate())) y -= 1
+  return y > 0 && y < 30 ? y + ' tahun' : ''
+})
+
+const trialGcalHref = computed(() => {
+  if (!child.value?.trial_starts_at) return ''
+  return trialGoogleCalendarUrl({
+    childName: child.value.name,
+    programName: child.value.program?.name,
+    branchName: child.value.branch?.name,
+    trainerName: child.value.trial_trainer?.name,
+    startsAt: child.value.trial_starts_at,
+  })
+})
 const ATT_LABEL = { hadir: 'Hadir', izin: 'Izin', sakit: 'Sakit', alpha: 'Alpha' }
 const ATT_TONE = { hadir: 'bg-emerald-100 text-emerald-800', izin: 'bg-blue-100 text-blue-800', sakit: 'bg-amber-100 text-amber-800', alpha: 'bg-red-100 text-red-700' }
 
@@ -148,7 +188,7 @@ onMounted(load)
         <div class="flex flex-col gap-space-2xs">
           <h1 class="font-headline-xl text-headline-xl font-bold tracking-tight text-on-surface">{{ child.name }}</h1>
           <p class="font-body-md text-body-md text-on-surface-variant">
-            {{ child.program?.name }} • {{ child.branch?.name }} • {{ child.education_level?.toUpperCase() }} • {{ child.origin_school }}
+            {{ child.program?.name }} • {{ child.branch?.name }} • {{ child.education_level?.toUpperCase() }}<template v-if="child.origin_class"> ({{ child.origin_class }})</template><template v-if="childAgeLabel"> • {{ childAgeLabel }}</template> • {{ child.origin_school }}
           </p>
         </div>
         <span :class="['rounded-full px-3 py-1 font-label-sm text-label-sm font-semibold', toneOf(child.stage)]">{{ child.stage_label }}</span>
@@ -171,18 +211,45 @@ onMounted(load)
           <label class="text-xs font-bold text-[#0B2A5B]">Pilih Slot Trial Pengganti</label>
           <select v-model="rescheduleSlotId" required :class="inputCls">
             <option value="" disabled>{{ rescheduleSlots.length ? 'Pilih slot baru…' : 'Belum ada slot tersedia' }}</option>
-            <option v-for="s in rescheduleSlots" :key="s.id" :value="s.id">{{ s.branch?.name }} • {{ formatStamp(s.starts_at) }} • sisa {{ s.remaining }}</option>
+            <option v-for="s in rescheduleSlots" :key="s.id" :value="s.id">{{ s.branch?.name }} • {{ formatStamp(s.starts_at) }}{{ s.trainer?.name ? ' • Kak ' + s.trainer.name : '' }} • sisa {{ s.remaining }}</option>
           </select>
           <div class="flex gap-2">
             <button type="submit" :disabled="rescheduleBusy || !rescheduleSlotId" class="min-h-[40px] rounded-xl bg-primary-container px-4 text-xs font-bold text-on-primary disabled:opacity-60">Simpan Jadwal Baru</button>
             <button type="button" class="min-h-[40px] rounded-xl border border-outline-variant bg-white px-3 text-xs" @click="rescheduleOpen = false">Batal</button>
           </div>
         </form>
-        <div v-if="!child.evaluation" class="flex flex-col gap-2">
-          <p class="font-body-md text-body-md text-on-surface-variant">
-            Trial dijadwalkan <b>{{ formatStamp(child.trial_starts_at) }}</b>. Hasil akan muncul di sini setelah trial dievaluasi pengajar.
+        <div v-if="!child.evaluation" class="flex flex-col gap-2.5">
+          <div v-if="child.trial_missed" class="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+            <b>Jadwal Trial Terlewat:</b> Waktu sesi trial sebelumnya sudah lewat. Silakan jadwalkan ulang ke slot lain di bawah ini.
+          </div>
+          <p v-if="child.trial_starts_at" class="font-body-md text-body-md text-on-surface-variant">
+            Trial dijadwalkan <b>{{ formatStamp(child.trial_starts_at) }}</b><template v-if="child.trial_trainer?.name"> bersama pengajar <b>Kak {{ child.trial_trainer.name }}</b></template>. Hasil akan muncul di sini setelah trial dievaluasi pengajar.
           </p>
-          <button type="button" class="min-h-[42px] self-start rounded-xl border border-primary/40 px-4 text-xs font-bold text-primary hover:bg-blue-50" @click="openReschedule">Jadwal Ulang Trial</button>
+          <p v-else class="font-body-md text-body-md text-on-surface-variant">
+            Belum ada jadwal trial aktif. Anda dapat memilih jadwal trial baru kapan saja.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a
+              v-if="trialGcalHref && !child.trial_missed"
+              :href="trialGcalHref"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_add_on</span>
+              <span>Tambah ke Google Calendar</span>
+            </a>
+            <button type="button" class="min-h-[42px] rounded-xl border border-primary/40 px-4 text-xs font-bold text-primary hover:bg-blue-50" @click="openReschedule">Jadwal Ulang Trial</button>
+            <button
+              v-if="child.can_cancel_trial"
+              type="button"
+              :disabled="cancelTrialBusy"
+              class="min-h-[42px] rounded-xl border border-red-300 bg-white px-4 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+              @click="cancelTrialSchedule"
+            >
+              {{ cancelTrialBusy ? 'Membatalkan…' : 'Batalkan Jadwal Trial' }}
+            </button>
+          </div>
         </div>
         <div v-else-if="!attended" class="flex flex-col gap-2">
           <p class="font-body-md text-body-md text-on-surface-variant">

@@ -116,7 +116,7 @@ class PublicTrialSlotTest extends TestCase
             ->assertJsonPath('data.0.branch.name', 'Cabang Bandung')
             ->assertJsonPath('data.0.starts_at', $slot->starts_at->toIso8601String())
             ->assertJsonPath('data.0.remaining', 3)
-            ->assertJsonMissingPath('data.0.trainer')
+            ->assertJsonStructure(['data' => [['trainer' => ['id', 'name']]]])
             ->assertJsonMissingPath('data.0.trainer_id')
             ->assertJsonMissingPath('data.0.capacity')
             ->assertJsonMissingPath('data.0.is_open');

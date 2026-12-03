@@ -115,10 +115,10 @@ async function confirmPayment(p) {
   }
 }
 
-const refundModal = reactive({ open: false, inv: null, amount: 0, max: 0, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
+const refundModal = reactive({ open: false, inv: null, amount: 0, max: 0, method: 'transfer', reference_no: '', reason: '', release_enrollment: true, error: '', saving: false })
 function openRefund(inv) {
   const remaining = Math.max(0, Number(inv.amount || 0) - Number(inv.refunded_amount || 0))
-  Object.assign(refundModal, { open: true, inv, amount: remaining, max: remaining, method: 'transfer', reference_no: '', reason: '', error: '', saving: false })
+  Object.assign(refundModal, { open: true, inv, amount: remaining, max: remaining, method: 'transfer', reference_no: '', reason: '', release_enrollment: true, error: '', saving: false })
 }
 async function submitRefund() {
   refundModal.saving = true
@@ -129,6 +129,7 @@ async function submitRefund() {
       method: refundModal.method,
       reference_no: refundModal.reference_no.trim() || null,
       reason: refundModal.reason.trim(),
+      release_enrollment: !!refundModal.release_enrollment,
     })
     refundModal.open = false
     toast.success('Refund berhasil dicatat & Net Income diperbarui.')
@@ -278,16 +279,16 @@ onMounted(load)
           </div>
         </div>
 
-        <div v-if="inv.status === 'paid'" class="flex flex-wrap gap-space-xs">
+        <div v-if="inv.status === 'paid' || inv.status === 'refunded'" class="flex flex-wrap gap-space-xs">
           <button
             class="rounded-xl border border-outline-variant px-space-md py-2 font-label-lg text-label-lg text-on-surface transition-all hover:bg-surface-container-low disabled:opacity-60"
             :disabled="busyId === inv.id"
             @click="downloadReceipt(inv)"
           >
-            Unduh Kuitansi
+            {{ inv.status === 'refunded' ? 'Unduh Credit Note / Kuitansi Refund' : 'Unduh Kuitansi' }}
           </button>
           <button
-            v-if="canConfirm"
+            v-if="canConfirm && inv.status === 'paid'"
             type="button"
             class="rounded-xl border border-purple-300 bg-purple-50 px-space-md py-2 font-label-lg text-label-lg text-purple-800 hover:bg-purple-100"
             @click="openRefund(inv)"
@@ -352,6 +353,13 @@ onMounted(load)
           <input v-model="refundModal.reference_no" :class="inputCls" />
           <label :class="labelCls">Alasan Refund (wajib)</label>
           <textarea v-model="refundModal.reason" rows="2" required :class="inputCls"></textarea>
+          <label
+            v-if="Number(refundModal.amount) >= Number(refundModal.max) - 0.01"
+            class="flex items-start gap-2 rounded-xl border border-purple-200 bg-purple-50 p-3 text-xs font-semibold text-purple-950"
+          >
+            <input v-model="refundModal.release_enrollment" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0" />
+            <span>Otomatis lepas kursi kelas aktif &amp; nonaktifkan PIN Portal Siswa jika Refund Penuh 100% (C-03 / MF-43).</span>
+          </label>
           <p v-if="refundModal.error" class="text-xs text-error">{{ refundModal.error }}</p>
           <div class="flex justify-end gap-2">
             <button type="button" class="rounded-xl border border-outline-variant px-4 py-2 text-xs font-bold" @click="refundModal.open = false">Batal</button>

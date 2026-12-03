@@ -65,7 +65,7 @@ class PublicCareerController extends Controller
         ]);
 
         $email = Str::lower(trim($data['email']));
-        if (JobApplication::where('job_posting_id', $job->id)->where('email', $email)->exists()) {
+        if (JobApplication::where('job_posting_id', $job->id)->whereRaw('LOWER(email) = ?', [$email])->exists()) {
             throw ValidationException::withMessages(['email' => ['Email ini sudah melamar pada lowongan yang sama.']]);
         }
 

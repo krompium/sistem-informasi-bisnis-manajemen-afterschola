@@ -9,6 +9,8 @@ use App\Http\Resources\EnrollmentResource;
 use App\Models\ClassGroup;
 use App\Models\Enrollment;
 use App\Models\Registration;
+use App\Models\Student;
+use App\Models\StudentPortalToken;
 use App\Support\AuditLogger;
 use App\Support\ScheduleNotifier;
 use Illuminate\Validation\ValidationException;
@@ -81,6 +83,15 @@ class EnrollmentController extends Controller
             'status' => 'selesai',
             'end_date' => $data['end_date'] ?? now(config('app.display_timezone'))->toDateString(),
         ]);
+
+        // MF-43: Revoke Student Portal tokens & disable PIN if student has no remaining active classes.
+        $stillActive = Enrollment::where('student_id', $enrollment->student_id)
+            ->where('status', 'aktif')
+            ->exists();
+        if (! $stillActive) {
+            Student::whereKey($enrollment->student_id)->update(['pin_enabled' => false]);
+            StudentPortalToken::where('student_id', $enrollment->student_id)->delete();
+        }
 
         AuditLogger::record(
             $request,

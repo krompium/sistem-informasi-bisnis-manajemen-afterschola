@@ -30,14 +30,19 @@ class EvaluationResource extends JsonResource
             ]),
             // Seluruh kriteria rubrik program beserta skor (null = belum dinilai); hanya di endpoint detail.
             'criteria' => $this->when($program?->relationLoaded('rubricCriteria') && $this->relationLoaded('criteria'), function () use ($program) {
-                $scores = $this->criteria->pluck('pivot.score', 'id');
+                $scoredById = $this->criteria->keyBy('id');
 
-                return $program->rubricCriteria->map(fn ($criterion) => [
-                    'id' => $criterion->id,
-                    'name' => $criterion->name,
-                    'max_score' => $criterion->max_score,
-                    'score' => $scores->get($criterion->id),
-                ])->values();
+                return $program->rubricCriteria->map(function ($criterion) use ($scoredById) {
+                    $scored = $scoredById->get($criterion->id);
+                    $pivot = $scored?->pivot;
+
+                    return [
+                        'id' => $criterion->id,
+                        'name' => $pivot?->criterion_name_snapshot ?: $criterion->name,
+                        'max_score' => $pivot?->max_score_snapshot ?: $criterion->max_score,
+                        'score' => $pivot?->score,
+                    ];
+                })->values();
             }),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

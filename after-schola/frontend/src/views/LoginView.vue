@@ -1,7 +1,9 @@
 <script setup>
 import BrandLogo from '@/components/BrandLogo.vue'
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import api from '@/lib/api'
+import { apiErrorMessage } from '@/lib/apiError'
 import { useAuthStore } from '@/stores/auth'
 import GoogleSignInButton from '@/components/GoogleSignInButton.vue'
 
@@ -14,6 +16,13 @@ const password = ref('')
 const remember = ref(false)
 const showPassword = ref(false)
 const errorMessage = ref('')
+const errorCode = ref('')
+const recoveryBusy = ref(false)
+const recoverySentMessage = ref('')
+const retrySeconds = ref(0)
+let retryTimer = null
+
+const sessionEndedNotice = computed(() => route.query.reason === 'session_ended')
 
 const decorIcons = [
   'code', 'smart_toy', 'school', 'lightbulb', 'memory', 'settings',
@@ -25,7 +34,23 @@ const decorIcons = [
   'calculate', 'deployed_code', 'draw',
 ]
 
+function startRetryCountdown(seconds) {
+  clearInterval(retryTimer)
+  retrySeconds.value = Math.max(0, Math.ceil(Number(seconds) || 0))
+  if (retrySeconds.value <= 0) return
+  retryTimer = setInterval(() => {
+    if (retrySeconds.value <= 1) {
+      retrySeconds.value = 0
+      clearInterval(retryTimer)
+    } else {
+      retrySeconds.value -= 1
+    }
+  }, 1000)
+}
+
 function onGoogleSuccess() {
+  errorMessage.value = ''
+  errorCode.value = ''
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : auth.homeRoute
   if (auth.needsProfileCompletion) {
     router.push({ name: 'auth.complete-profile', query: redirect ? { redirect } : undefined })
@@ -34,8 +59,25 @@ function onGoogleSuccess() {
   router.push(redirect)
 }
 
+async function sendSetPasswordLink() {
+  const targetEmail = email.value.trim().toLowerCase()
+  if (!targetEmail) return
+  recoveryBusy.value = true
+  recoverySentMessage.value = ''
+  try {
+    const { data } = await api.post('/forgot-password', { email: targetEmail })
+    recoverySentMessage.value = data?.message || 'Tautan buat kata sandi telah dikirim ke ' + targetEmail + '. Periksa Inbox atau folder Spam Anda.'
+  } catch (err) {
+    recoverySentMessage.value = apiErrorMessage(err, 'Gagal mengirim tautan atur kata sandi.')
+  } finally {
+    recoveryBusy.value = false
+  }
+}
+
 async function handleSubmit() {
   errorMessage.value = ''
+  errorCode.value = ''
+  recoverySentMessage.value = ''
   try {
     await auth.login(email.value, password.value)
     const redirect =
@@ -47,18 +89,23 @@ async function handleSubmit() {
     router.push(redirect)
   } catch (err) {
     const res = err?.response
+    errorCode.value = String(res?.data?.code || '')
     if (res?.status === 422) {
       const errors = res.data?.errors ?? {}
-      errorMessage.value = errors.email?.[0] || res.data?.message || 'Email atau kata sandi salah.'
+      errorMessage.value = res.data?.message || errors.email?.[0] || 'Email atau kata sandi salah.'
     } else if (res?.status === 401) {
       errorMessage.value = 'Email atau kata sandi salah.'
     } else if (res?.status === 429) {
-      errorMessage.value = 'Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.'
+      const secs = Number(res.headers?.['retry-after'] || res.data?.retry_after || 60)
+      startRetryCountdown(secs)
+      errorMessage.value = 'Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba lagi.'
     } else {
       errorMessage.value = 'Tidak dapat terhubung ke server. Coba lagi.'
     }
   }
 }
+
+onBeforeUnmount(() => clearInterval(retryTimer))
 </script>
 
 <template>
@@ -139,6 +186,14 @@ async function handleSubmit() {
           Masuk untuk mengakses dashboard sesuai peranmu
         </p>
 
+        <p
+          v-if="sessionEndedNotice"
+          class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
+          role="status"
+        >
+          Sesi Anda telah keluar dari tab lain. Silakan masuk kembali untuk melanjutkan.
+        </p>
+
         <GoogleSignInButton class="mb-5" @success="onGoogleSuccess" @error="errorMessage = $event" />
 
         <div class="mb-5 flex items-center gap-3 text-xs font-semibold text-slate-400">
@@ -194,12 +249,41 @@ async function handleSubmit() {
             </div>
           </div>
 
+          <!-- Guided recovery box for Google-only / Password-not-set accounts (M-01) -->
+          <div
+            v-if="errorCode === 'GOOGLE_ONLY_ACCOUNT' || errorCode === 'PASSWORD_NOT_SET'"
+            class="flex flex-col gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950"
+            role="alert"
+          >
+            <div class="flex items-start gap-2">
+              <span class="material-symbols-outlined mt-0.5 text-[18px] text-amber-700">info</span>
+              <span class="font-semibold leading-relaxed">{{ errorMessage }}</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                :disabled="recoveryBusy"
+                class="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-[#0B2A5B] px-4 text-xs font-bold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+                @click="sendSetPasswordLink"
+              >
+                <span>{{ recoveryBusy ? 'Mengirim…' : 'Kirim Tautan Buat Kata Sandi ke Email Ini' }}</span>
+              </button>
+            </div>
+            <p v-if="recoverySentMessage" class="rounded-lg bg-emerald-50 px-2.5 py-2 font-semibold text-emerald-800">
+              {{ recoverySentMessage }}
+            </p>
+          </div>
+
           <p
-            v-if="errorMessage"
+            v-else-if="errorMessage"
             class="flex items-center gap-2 rounded-lg bg-error-container px-3 py-2 text-sm text-on-error-container"
+            role="alert"
           >
             <span class="material-symbols-outlined text-[18px]">error</span>
-            {{ errorMessage }}
+            <span>
+              {{ errorMessage }}
+              <template v-if="retrySeconds > 0"> ({{ retrySeconds }} dtk)</template>
+            </span>
           </p>
 
           <div class="flex items-center justify-between pt-1 text-sm">
@@ -221,12 +305,15 @@ async function handleSubmit() {
 
           <button
             type="submit"
-            :disabled="auth.loading"
+            :disabled="auth.loading || retrySeconds > 0"
             class="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#1D4ED8] px-6 py-3.5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:bg-blue-700 hover:shadow-lg active:scale-[0.99] disabled:opacity-60"
           >
             <template v-if="auth.loading">
               <span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
               <span>Memverifikasi Akses...</span>
+            </template>
+            <template v-else-if="retrySeconds > 0">
+              <span>Tunggu {{ retrySeconds }} detik…</span>
             </template>
             <template v-else>
               <span>Login</span>

@@ -32,7 +32,7 @@ class Evaluation extends Model
     public function criteria(): BelongsToMany
     {
         return $this->belongsToMany(RubricCriterion::class, 'evaluation_scores', 'evaluation_id', 'criterion_id')
-            ->withPivot('score')->withTimestamps();
+            ->withPivot('score', 'criterion_name_snapshot', 'max_score_snapshot')->withTimestamps();
     }
 
     /**

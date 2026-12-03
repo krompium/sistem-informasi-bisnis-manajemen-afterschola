@@ -6,6 +6,9 @@ import api from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import { initials, unwrap } from '@/lib/format'
 import UserAccessFields from './UserAccessFields.vue'
+import PhoneInput from '@/components/PhoneInput.vue'
+import { toast } from '@/lib/feedback'
+import { apiErrorMessage } from '@/lib/apiError'
 
 const auth = useAuthStore()
 
@@ -33,6 +36,7 @@ const formError = ref('')
 const form = reactive({
   name: '',
   email: '',
+  phone: '',
   password: '',
   role: 'trainer',
   branch_scope: 'assigned',
@@ -52,6 +56,7 @@ const editTarget = ref(null)
 const editForm = reactive({
   name: '',
   email: '',
+  phone: '',
   password: '',
   role: 'trainer',
   branch_scope: 'assigned',
@@ -104,6 +109,7 @@ function openCreate() {
   Object.assign(form, {
     name: '',
     email: '',
+    phone: '',
     password: '',
     role: 'trainer',
     branch_scope: 'assigned',
@@ -125,6 +131,7 @@ async function submitCreate() {
     const payload = {
       name: form.name,
       email: form.email,
+      phone: form.phone || null,
       password: form.password,
       role: form.role,
       ...accessPayload(form),
@@ -157,6 +164,7 @@ function openEdit(user) {
   Object.assign(editForm, {
     name: user.name,
     email: user.email,
+    phone: user.phone || '',
     password: '',
     role: (user.roles ?? [])[0] ?? 'trainer',
     branch_scope: user.branch_scope ?? 'assigned',
@@ -180,6 +188,7 @@ async function submitEdit() {
     const payload = {
       name: editForm.name,
       email: editForm.email,
+      phone: editForm.phone || null,
       role: editForm.role,
       ...accessPayload(editForm),
     }
@@ -208,10 +217,20 @@ async function submitEdit() {
 
 async function toggleActive(user) {
   try {
-    await api.put(`/users/${user.id}`, { is_active: !user.is_active })
+    await api.put('/users/' + user.id, { is_active: !user.is_active })
+    toast.success(user.is_active ? 'Akun dinonaktifkan.' : 'Akun diaktifkan kembali.')
     await loadUsers()
   } catch (err) {
-    window.alert(err?.response?.data?.errors?.is_active?.[0] || 'Gagal mengubah status user.')
+    toast.error(apiErrorMessage(err, 'Gagal mengubah status user.'))
+  }
+}
+
+async function resendActivation(user) {
+  try {
+    const { data } = await api.post('/users/' + user.id + '/send-activation')
+    toast.success(data?.message || 'Tautan atur kata sandi telah dikirim ulang.')
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal mengirim ulang tautan aktivasi.'))
   }
 }
 
@@ -283,6 +302,9 @@ onMounted(() => {
           <button class="rounded-lg p-1.5 text-primary hover:bg-surface-container" :title="u.is_active ? 'Nonaktifkan' : 'Aktifkan'" @click="toggleActive(u)">
             <span class="material-symbols-outlined text-[18px]">{{ u.is_active ? 'toggle_on' : 'toggle_off' }}</span>
           </button>
+          <button v-if="u.is_active" class="rounded-lg p-1.5 text-blue-700 hover:bg-surface-container" title="Kirim ulang tautan atur kata sandi" @click="resendActivation(u)">
+            <span class="material-symbols-outlined text-[18px]">mail</span>
+          </button>
           <button class="rounded-lg p-1.5 text-secondary hover:bg-surface-container" title="Ubah user" @click="openEdit(u)">
             <span class="material-symbols-outlined text-[18px]">edit</span>
           </button>
@@ -319,6 +341,11 @@ onMounted(() => {
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Email</span>
               <input v-model="form.email" type="email" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
             </label>
+
+            <div class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nomor WhatsApp (Opsional)</span>
+              <PhoneInput v-model="form.phone" />
+            </div>
 
             <label v-if="form.role === 'trainer'" class="flex flex-col gap-1">
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Kode di sistem Keuangan (opsional)</span>
@@ -432,6 +459,11 @@ onMounted(() => {
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Email</span>
               <input v-model="editForm.email" type="email" required class="rounded-lg border border-outline-variant bg-white px-space-sm py-2.5 font-body-md text-body-md text-on-surface focus:border-primary-container focus:outline-none focus:ring-2 focus:ring-primary/15" />
             </label>
+
+            <div class="flex flex-col gap-1">
+              <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Nomor WhatsApp (Opsional)</span>
+              <PhoneInput v-model="editForm.phone" />
+            </div>
 
             <label v-if="editForm.role === 'trainer'" class="flex flex-col gap-1">
               <span class="font-label-md text-label-md font-semibold text-on-surface-variant">Kode di sistem Keuangan (opsional)</span>

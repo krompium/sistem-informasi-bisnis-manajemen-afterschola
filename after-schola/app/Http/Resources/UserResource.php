@@ -15,6 +15,8 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'phone' => $this->phone,
             'avatar_url' => $this->avatar_url,
+            'has_google' => $this->google_id !== null,
+            'has_password' => $this->hasLocalPassword(),
             'pdp_consented_at' => $this->pdp_consented_at?->toISOString(),
             'needs_profile_completion' => $this->needsProfileCompletion(),
             'external_ref' => $this->external_ref,

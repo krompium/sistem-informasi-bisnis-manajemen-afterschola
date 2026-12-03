@@ -7,6 +7,7 @@ use App\Http\Resources\PaymentResource;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Support\AuditLogger;
+use App\Support\InvoiceSettlementHook;
 use App\Support\ParentNotifier;
 use App\Support\PaymentRecorder;
 use App\Support\QontakWhatsAppService;
@@ -40,18 +41,24 @@ class PaymentController extends Controller
         $this->authorize('view', $payment->invoice);
         $this->ensurePending($payment);
 
-        DB::transaction(function () use ($payment, $request) {
+        $becamePaid = false;
+        DB::transaction(function () use ($payment, $request, &$becamePaid) {
             $payment->update([
                 'status' => 'confirmed',
                 'confirmed_by' => $request->user()->id,
                 'confirmed_at' => now(),
             ]);
 
-            $invoice = $payment->invoice;
-            if ($invoice->payments()->where('status', 'confirmed')->sum('amount') >= $invoice->amount) {
+            $invoice = Invoice::lockForUpdate()->findOrFail($payment->invoice_id);
+            if ($invoice->status === 'unpaid' && $invoice->payments()->where('status', 'confirmed')->sum('amount') >= $invoice->amount) {
                 $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+                $becamePaid = true;
             }
         });
+
+        if ($becamePaid) {
+            InvoiceSettlementHook::onInvoicePaid($payment->invoice->fresh());
+        }
 
         $msg = "Pembayaran invoice {$payment->invoice->number} sudah dikonfirmasi. Terima kasih.";
         $this->notifyParent($notifier, $payment, 'payment_confirmed', 'Pembayaran dikonfirmasi', $msg);

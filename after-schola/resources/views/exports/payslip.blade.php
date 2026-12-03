@@ -20,7 +20,7 @@
     .thp { background: {{ $primary }}; color: #ffffff; padding: 9px 12px; margin-top: 6px; }
     .thp-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.5px; }
     .thp-value { font-size: 15px; font-weight: bold; margin-top: 2px; }
-    .sig-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 16px; }
+    .sig-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 16px; page-break-inside: avoid; }
     .sig-tbl td { vertical-align: bottom; padding: 2px 4px; }
     .sig-img { max-height: 46px; max-width: 130px; width: auto; height: auto; display: block; margin: 0 auto 3px; }
     .stamp-img { max-height: 58px; max-width: 84px; width: auto; height: auto; display: block; margin: 0 auto; }

@@ -3,7 +3,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
-import { toast } from '@/lib/feedback'
+import { confirmDialog, toast } from '@/lib/feedback'
 import { formatDateShort, unwrap } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 
@@ -62,6 +62,19 @@ function cancelReject() {
   Object.assign(rejecting, { kind: null, id: null, note: '' })
 }
 
+async function cancelApprovedLeave(l) {
+  if (!(await confirmDialog('Batalkan cuti disetujui milik ' + (l.employee?.name || 'karyawan') + ' dan kembalikan saldo cuti (' + l.days_count + ' hari kerja)?', { title: 'Batalkan Cuti Disetujui', confirmText: 'Ya, Batalkan & Kembalikan Saldo', danger: true }))) {
+    return
+  }
+  try {
+    await api.post('/hr/leaves/' + l.id + '/cancel')
+    toast.success('Cuti dibatalkan dan saldo kuota cuti dikembalikan otomatis.')
+    await load()
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal membatalkan cuti.'))
+  }
+}
+
 async function approveItem(kind, id) {
   try {
     const endpoint = kind === 'leave' ? '/hr/leaves/' + id + '/approve' : '/hr/overtimes/' + id + '/approve'
@@ -109,7 +122,7 @@ onMounted(load)
       <div v-for="l in leaves" :key="l.id" class="flex flex-col gap-2 border-b border-surface-container pb-space-sm last:border-0">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <p class="font-label-lg font-bold text-on-surface">{{ l.employee?.name }} • {{ l.leave_type?.name }} ({{ l.days_count }} hari)</p>
+            <p class="font-label-lg font-bold text-on-surface">{{ l.employee?.name }} • {{ l.leave_type?.name }} ({{ l.days_count }} hari kerja)</p>
             <p class="text-xs text-on-surface-variant">{{ formatDateShort(l.start_date) }} s.d. {{ formatDateShort(l.end_date) }} • {{ l.employee?.branch }} • {{ l.reason }}</p>
           </div>
           <span class="rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-bold uppercase">{{ l.status }}</span>
@@ -128,6 +141,11 @@ onMounted(load)
             <button type="button" class="min-h-[40px] rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-emerald-700" @click="approveItem('leave', l.id)">Setujui</button>
             <button type="button" class="min-h-[40px] rounded-xl border border-red-300 px-4 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50" @click="startReject('leave', l.id)">Tolak</button>
           </div>
+        </div>
+        <div v-else-if="l.status === 'approved'" class="flex gap-2">
+          <button type="button" class="min-h-[36px] rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100" @click="cancelApprovedLeave(l)">
+            Batalkan Cuti &amp; Kembalikan Saldo
+          </button>
         </div>
       </div>
     </section>

@@ -27,9 +27,10 @@
         table.scores td { border: 1px solid #cbd5e1; padding: 5px 6px; font-size: 9.5px; }
         .num { text-align: center; width: 11%; }
         .pred { text-align: center; width: 28%; font-weight: bold; color: {{ $primary }}; }
-        .project-box { border: 1px solid #bfdbfe; background: #eff6ff; padding: 8px 10px; margin-bottom: 10px; }
+        .project-box { border: 1px solid #bfdbfe; background: #eff6ff; padding: 8px 10px; margin-bottom: 10px; page-break-inside: avoid; }
         .summary { border: 1px solid #cbd5e1; padding: 8px 10px; background: #fff; line-height: 1.5; }
-        .sigs { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 16px; }
+        .sig-block { page-break-inside: avoid; }
+        .sigs { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 16px; page-break-inside: avoid; }
         .sigs td { width: 33.33%; text-align: center; vertical-align: bottom; font-size: 9.5px; color: #475569; padding: 2px 4px; }
         .sig-img { max-height: 46px; max-width: 130px; width: auto; height: auto; display: block; margin: 0 auto 3px; }
         .stamp-img { max-height: 58px; max-width: 84px; width: auto; height: auto; display: block; margin: 0 auto; }
@@ -86,17 +87,21 @@
     @endif
 
     <h3>B. Capaian Kompetensi &amp; Predikat</h3>
-    @php($scores = $evaluation->criteria->pluck('pivot.score', 'id'))
+    @php($scoredById = $evaluation->criteria->keyBy('id'))
     <table class="scores">
         <tr><th>Kriteria Penilaian</th><th class="num">Skor</th><th class="num">Maks.</th><th class="pred">Predikat</th></tr>
         @foreach ($evaluation->enrollment->classGroup->program->rubricCriteria as $criterion)
-            @php($val = $scores->get($criterion->id))
-            @php($pct = ($val !== null && $criterion->max_score > 0) ? ((float) $val / (float) $criterion->max_score) * 100 : null)
+            @php($scored = $scoredById->get($criterion->id))
+            @php($pivot = $scored?->pivot)
+            @php($critName = ($pivot->criterion_name_snapshot ?? null) ?: $criterion->name)
+            @php($maxScore = ($pivot->max_score_snapshot ?? null) ?: $criterion->max_score)
+            @php($val = $pivot?->score)
+            @php($pct = ($val !== null && $maxScore > 0) ? ((float) $val / (float) $maxScore) * 100 : null)
             @php($pred = $pct !== null && isset($predicateFn) ? $predicateFn($pct) : null)
             <tr>
-                <td>{{ $criterion->name }}</td>
+                <td>{{ $critName }}</td>
                 <td class="num">{{ $val ?? '-' }}</td>
-                <td class="num">{{ $criterion->max_score }}</td>
+                <td class="num">{{ $maxScore }}</td>
                 <td class="pred">{{ $pred ? $pred['code'].' — '.$pred['label'] : '-' }}</td>
             </tr>
         @endforeach
@@ -122,26 +127,27 @@
     <h3>Ringkasan, Kekuatan &amp; Rekomendasi Trainer</h3>
     <div class="summary">{{ $evaluation->summary }}</div>
 
-    <table class="sigs">
-        <tr>
-            <td>
-                @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" class="sig-img" alt="TTD 1" />@else<div style="height:34px;"></div>@endif
-                <div class="sig-line"></div>
-                <strong>{{ $evaluation->evaluator?->name ?? ($template->signatory_1_name ?? 'Trainer Pembimbing') }}</strong><br />
-                {{ $template->signatory_1_role ?? 'Trainer Pembimbing' }}
-            </td>
-            <td>
-                @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" class="stamp-img" alt="Stempel" />@endif
-            </td>
-            <td>
-                @if(!empty($sig2DataUri))<img src="{{ $sig2DataUri }}" class="sig-img" alt="TTD 2" />@else<div style="height:34px;"></div>@endif
-                <div class="sig-line"></div>
-                <strong>{{ $template->signatory_2_name ?? 'Koordinator Akademik' }}</strong><br />
-                {{ $template->signatory_2_role ?? ($branch?->name ?? ($brand->brand_name ?? 'AfterSchola')) }}
-            </td>
-        </tr>
-    </table>
-
-    <div class="foot">{{ $template->footer_note ?? 'Laporan ini diterbitkan otomatis oleh sistem AfterSchola.' }}</div>
+    <div class="sig-block">
+        <table class="sigs">
+            <tr>
+                <td>
+                    @if(!empty($sig1DataUri))<img src="{{ $sig1DataUri }}" class="sig-img" alt="TTD 1" />@else<div style="height:34px;"></div>@endif
+                    <div class="sig-line"></div>
+                    <strong>{{ $evaluation->evaluator?->name ?? ($template->signatory_1_name ?? 'Trainer Pembimbing') }}</strong><br />
+                    {{ $template->signatory_1_role ?? 'Trainer Pembimbing' }}
+                </td>
+                <td>
+                    @if(($template->show_stamp ?? true) && !empty($stampDataUri))<img src="{{ $stampDataUri }}" class="stamp-img" alt="Stempel" />@endif
+                </td>
+                <td>
+                    @if(!empty($sig2DataUri))<img src="{{ $sig2DataUri }}" class="sig-img" alt="TTD 2" />@else<div style="height:34px;"></div>@endif
+                    <div class="sig-line"></div>
+                    <strong>{{ $template->signatory_2_name ?? 'Koordinator Akademik' }}</strong><br />
+                    {{ $template->signatory_2_role ?? ($branch?->name ?? ($brand->brand_name ?? 'AfterSchola')) }}
+                </td>
+            </tr>
+        </table>
+        <div class="foot">{{ $template->footer_note ?? 'Laporan ini diterbitkan otomatis oleh sistem AfterSchola.' }}</div>
+    </div>
 </body>
 </html>

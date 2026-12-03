@@ -329,7 +329,13 @@ class EssPortalController extends Controller
 
         $start = Carbon::parse($data['start_date']);
         $end = Carbon::parse($data['end_date']);
-        $daysCount = (float) ($start->diffInDays($end) + 1);
+        // MF-54: Count working days only (exclude Sundays & branch/national holidays).
+        $daysCount = (float) $this->calculateWorkingDays($start, $end, $employee->branch_id);
+        if ($daysCount <= 0) {
+            throw ValidationException::withMessages([
+                'start_date' => ['Rentang tanggal yang dipilih seluruhnya jatuh pada hari Minggu atau hari libur (0 hari kerja).'],
+            ]);
+        }
 
         if ($type->default_annual_quota > 0) {
             $year = (int) $start->format('Y');
@@ -392,13 +398,38 @@ class EssPortalController extends Controller
         if ($leave->employee_profile_id !== $employee->id) {
             abort(404);
         }
-        if ($leave->status !== 'pending') {
-            throw ValidationException::withMessages(['status' => ['Hanya pengajuan berstatus menunggu yang dapat dibatalkan.']]);
+
+        $today = now(config('app.display_timezone', 'Asia/Jakarta'))->toDateString();
+        if ($leave->status === 'pending') {
+            $leave->update(['status' => 'cancelled']);
+
+            return new LeaveRequestResource($leave->fresh()->load('leaveType'));
         }
 
-        $leave->update(['status' => 'cancelled']);
+        // MF-57: Allow cancelling an approved leave strictly before start_date & refund LeaveBalance atomically.
+        if ($leave->status === 'approved' && $leave->start_date->toDateString() > $today) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($leave) {
+                $locked = LeaveRequest::lockForUpdate()->with('leaveType')->findOrFail($leave->id);
+                if ($locked->status !== 'approved') {
+                    return;
+                }
+                if ($locked->leaveType && $locked->leaveType->default_annual_quota > 0) {
+                    $bal = LeaveBalance::lockForUpdate()
+                        ->where('employee_profile_id', $locked->employee_profile_id)
+                        ->where('leave_type_id', $locked->leave_type_id)
+                        ->where('year', (int) $locked->start_date->format('Y'))
+                        ->first();
+                    if ($bal) {
+                        $bal->update(['used_days' => max(0.0, round((float) $bal->used_days - (float) $locked->days_count, 1))]);
+                    }
+                }
+                $locked->update(['status' => 'cancelled']);
+            });
 
-        return new LeaveRequestResource($leave->fresh()->load('leaveType'));
+            return new LeaveRequestResource($leave->fresh()->load('leaveType'));
+        }
+
+        throw ValidationException::withMessages(['status' => ['Hanya pengajuan menunggu atau cuti disetujui yang belum dimulai yang dapat dibatalkan.']]);
     }
 
     public function storeOvertime(Request $request)
@@ -511,6 +542,36 @@ class EssPortalController extends Controller
         $pdf = Pdf::loadView('exports.payslip', ['item' => $item, 'run' => $run] + BrandStudio::pdfContext('payslip'));
 
         return $pdf->download('slip-gaji-'.$item->employee_code.'-'.$run->period_month.'.pdf');
+    }
+
+    /** Count working days inclusive, excluding Sundays and branch/national holidays (MF-54). */
+    private function calculateWorkingDays(Carbon $start, Carbon $end, ?int $branchId): int
+    {
+        $holidayDates = \App\Models\Holiday::query()
+            ->whereDate('date', '>=', $start->toDateString())
+            ->whereDate('date', '<=', $end->toDateString())
+            ->where(function ($q) use ($branchId) {
+                $q->whereNull('branch_id');
+                if ($branchId !== null) {
+                    $q->orWhere('branch_id', $branchId);
+                }
+            })
+            ->pluck('date')
+            ->map(fn ($d) => Carbon::parse($d)->toDateString())
+            ->unique()
+            ->all();
+
+        $days = 0;
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            $ymd = $cursor->toDateString();
+            if (! $cursor->isSunday() && ! in_array($ymd, $holidayDates, true)) {
+                $days++;
+            }
+            $cursor->addDay();
+        }
+
+        return $days;
     }
 
     private function ownEmployee(Request $request): EmployeeProfile

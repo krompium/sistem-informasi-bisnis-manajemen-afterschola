@@ -44,4 +44,34 @@ class Program extends Model
             || Registration::where('program_id', $this->id)->exists()
             || TrialSlot::where('program_id', $this->id)->exists();
     }
+
+    /**
+     * Strict education-level compatibility check (M-34): SD children cannot enroll in SMP/SMA programs.
+     * Supports multi-level strings (e.g. "SD-SMP", "Semua Jenjang") while locking single-level ones.
+     */
+    public function matchesEducationLevel(?string $educationLevel): bool
+    {
+        $level = strtolower(trim((string) $educationLevel));
+        if ($level === '') {
+            return true;
+        }
+
+        $jenjang = strtolower(trim((string) $this->jenjang));
+        if ($jenjang === '' || str_contains($jenjang, 'semua') || str_contains($jenjang, 'all') || str_contains($jenjang, 'umum')) {
+            return true;
+        }
+
+        $allowed = [];
+        if (preg_match('/\bsd\b|\bmi\b/', $jenjang)) {
+            $allowed[] = 'sd';
+        }
+        if (preg_match('/\bsmp\b|\bmts\b/', $jenjang)) {
+            $allowed[] = 'smp';
+        }
+        if (preg_match('/\bsma\b|\bsmk\b|\bma\b/', $jenjang)) {
+            $allowed[] = 'sma';
+        }
+
+        return $allowed === [] || in_array($level, $allowed, true);
+    }
 }

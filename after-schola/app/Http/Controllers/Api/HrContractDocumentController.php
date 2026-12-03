@@ -45,7 +45,7 @@ class HrContractDocumentController extends Controller
                 $employee->contracts()->where('status', 'active')->where('contract_type', '!=', 'addendum')->update(['status' => 'expired']);
             }
 
-            return $employee->contracts()->create([
+            $created = $employee->contracts()->create([
                 'contract_number' => ! blank($data['contract_number'] ?? null) ? Str::upper(trim((string) $data['contract_number'])) : CodeGenerator::contract($data['contract_type'], $employee->branch_id),
                 'contract_type' => $data['contract_type'],
                 'start_date' => $data['start_date'],
@@ -56,6 +56,12 @@ class HrContractDocumentController extends Controller
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $request->user()->id,
             ]);
+
+            if ($data['status'] === 'active' && $request->boolean('sync_salary', true) && (float) $data['base_salary'] > 0) {
+                $this->syncSalaryFromContract($employee, (float) $data['base_salary'], $data['start_date']);
+            }
+
+            return $created;
         });
 
         return (new EmploymentContractResource($contract->load('creator:id,name')))->response()->setStatusCode(201);
@@ -72,7 +78,7 @@ class HrContractDocumentController extends Controller
             $newPath = $file->storeAs('hr-contracts', Str::uuid().'.'.$file->extension(), 'local');
         }
 
-        DB::transaction(function () use ($contract, $data, $newPath) {
+        DB::transaction(function () use ($contract, $data, $newPath, $request) {
             if ($data['status'] === 'active' && $data['contract_type'] !== 'addendum') {
                 $contract->employeeProfile->contracts()
                     ->whereKeyNot($contract->id)
@@ -95,6 +101,10 @@ class HrContractDocumentController extends Controller
                 'document_path' => $newPath,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            if ($data['status'] === 'active' && $request->boolean('sync_salary', true) && (float) $data['base_salary'] > 0) {
+                $this->syncSalaryFromContract($contract->employeeProfile, (float) $data['base_salary'], $data['start_date']);
+            }
         });
 
         return new EmploymentContractResource($contract->fresh()->load('creator:id,name'));
@@ -159,5 +169,18 @@ class HrContractDocumentController extends Controller
         $document->delete();
 
         return response()->noContent();
+    }
+
+    private function syncSalaryFromContract(EmployeeProfile $employee, float $baseSalary, string $effectiveDate): void
+    {
+        \App\Models\SalaryStructure::updateOrCreate(
+            ['employee_profile_id' => $employee->id],
+            [
+                'base_salary' => $baseSalary,
+                'effective_date' => $effectiveDate,
+                'bpjs_kesehatan_enrolled' => $employee->employment_type !== 'mitra_trainer',
+                'bpjs_tk_enrolled' => $employee->employment_type !== 'mitra_trainer',
+            ]
+        );
     }
 }

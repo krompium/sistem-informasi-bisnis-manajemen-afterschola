@@ -1,6 +1,6 @@
 <script setup>
 // Parent Portal LMS (/portal/materi): modules, material/video/slide/starter links, project submissions & trainer review.
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/feedback'
@@ -9,6 +9,13 @@ import { unwrap } from '@/lib/format'
 const loading = ref(true)
 const error = ref('')
 const classes = ref([])
+const selectedChildFilter = ref('ALL')
+const uniqueChildNames = computed(() => [...new Set(classes.value.map((c) => c.student_name).filter(Boolean))])
+const visibleClasses = computed(() =>
+  selectedChildFilter.value === 'ALL'
+    ? classes.value
+    : classes.value.filter((c) => c.student_name === selectedChildFilter.value),
+)
 const submittingKey = ref(null)
 const forms = reactive({})
 
@@ -73,7 +80,12 @@ onMounted(load)
     <div v-else-if="loading" class="h-28 animate-pulse rounded-2xl bg-surface-container"></div>
     <p v-else-if="!classes.length" class="rounded-2xl bg-surface-container-lowest p-space-lg text-sm text-on-surface-variant shadow-sm">Belum ada kelas aktif. Materi belajar muncul setelah anak ditempatkan di kelas.</p>
 
-    <section v-for="c in classes" :key="c.enrollment_id" class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
+    <div v-if="uniqueChildNames.length > 1" class="flex flex-wrap gap-1.5">
+      <button type="button" class="min-h-[38px] rounded-full px-3.5 text-xs font-bold transition" :class="selectedChildFilter === 'ALL' ? 'bg-[#0B2A5B] text-white' : 'border border-outline-variant bg-white text-on-surface'" @click="selectedChildFilter = 'ALL'">Semua Anak ({{ uniqueChildNames.length }})</button>
+      <button v-for="nm in uniqueChildNames" :key="nm" type="button" class="min-h-[38px] rounded-full px-3.5 text-xs font-bold transition" :class="selectedChildFilter === nm ? 'bg-[#0B2A5B] text-white' : 'border border-outline-variant bg-white text-on-surface'" @click="selectedChildFilter = nm">{{ nm }}</button>
+    </div>
+
+    <section v-for="c in visibleClasses" :key="c.enrollment_id" class="flex flex-col gap-space-sm rounded-2xl bg-surface-container-lowest p-space-lg shadow-sm">
       <div>
         <h2 class="font-headline-sm font-bold text-on-surface">{{ c.student_name }} — {{ c.program_name }} ({{ c.level_name }})</h2>
         <p class="text-xs text-on-surface-variant">{{ c.class_name }} • {{ c.branch_name }}</p>

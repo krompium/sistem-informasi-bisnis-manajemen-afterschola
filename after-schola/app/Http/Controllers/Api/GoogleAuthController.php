@@ -10,6 +10,7 @@ use App\Support\TurnstileVerifier;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Public parent registration (/daftar), multi-role Google Sign-In (OAuth id_token verification),
- * and post-Google profile completion (WhatsApp + UU PDP consent).
+ * and post-Google profile completion (WhatsApp + UU PDP consent + optional first password).
  */
 class GoogleAuthController extends Controller
 {
@@ -37,6 +38,10 @@ class GoogleAuthController extends Controller
     public function registerParent(Request $request, TurnstileVerifier $turnstile): JsonResponse
     {
         $turnstile->verify($request);
+        $request->merge([
+            'email' => Str::lower(trim((string) $request->input('email', ''))),
+        ]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
@@ -53,6 +58,7 @@ class GoogleAuthController extends Controller
             'phone' => trim($data['phone']),
             'pdp_consented_at' => now(),
             'password' => $data['password'],
+            'has_password' => true,
             'is_active' => true,
         ]);
         $user->assignRole('parent');
@@ -63,7 +69,7 @@ class GoogleAuthController extends Controller
     /**
      * Sign in or register via Google (Gmail).
      * Existing accounts of ANY role keep their assigned roles; new accounts receive strictly "parent"
-     * and must complete WhatsApp + UU PDP consent on /lengkapi-profil.
+     * with has_password=false and must complete WhatsApp + UU PDP consent on /lengkapi-profil.
      */
     public function googleLogin(Request $request): JsonResponse
     {
@@ -146,7 +152,13 @@ class GoogleAuthController extends Controller
         $created = false;
         if ($user) {
             if (! $user->is_active) {
-                throw ValidationException::withMessages(['email' => ['Akun ini dinonaktifkan. Hubungi admin After Schola.']]);
+                $msg = 'Akun Anda telah dinonaktifkan. Hubungi HR atau Admin cabang After Schola.';
+
+                return response()->json([
+                    'code' => 'ACCOUNT_INACTIVE',
+                    'message' => $msg,
+                    'errors' => ['email' => [$msg]],
+                ], 422);
             }
             $updates = [];
             if (! $user->google_id) {
@@ -170,6 +182,7 @@ class GoogleAuthController extends Controller
                 'phone' => null,
                 'pdp_consented_at' => null,
                 'password' => Str::random(40),
+                'has_password' => false,
                 'is_active' => true,
             ]);
             $user->forceFill(['email_verified_at' => now()])->save();
@@ -180,17 +193,24 @@ class GoogleAuthController extends Controller
         return $this->issueAuthResponse($user->fresh(), $deviceName, $created ? 201 : 200);
     }
 
-    /** Complete WhatsApp number and UU PDP consent after initial Google Sign-In. */
+    /** Complete WhatsApp number, UU PDP consent, and optional first password after Google Sign-In. */
     public function completeProfile(CompleteProfileRequest $request): UserResource
     {
         $data = $request->validated();
         $user = $request->user();
 
-        $user->update([
-            'name' => $data['name'],
-            'phone' => $data['phone'],
+        $updates = [
+            'name' => trim($data['name']),
+            'phone' => trim($data['phone']),
             'pdp_consented_at' => now(),
-        ]);
+        ];
+
+        if (! empty($data['password'])) {
+            $updates['password'] = Hash::make($data['password']);
+            $updates['has_password'] = true;
+        }
+
+        $user->forceFill($updates)->save();
 
         return new UserResource($user->fresh()->load('assignedSchools', 'branches'));
     }

@@ -65,7 +65,11 @@ class StudentPlacement
                 $this->assertNoStudentScheduleClash($student, $classGroup);
             }
 
-            $recommendedLevelId = $registration->decision?->evaluation?->recommended_level_id;
+            $eval = $registration->decision?->evaluation;
+            // MF-14: Ignore trial recommended_level_id if parent switched to a different program.
+            $recommendedLevelId = ($eval && (int) $eval->program_id === (int) $registration->program_id)
+                ? $eval->recommended_level_id
+                : null;
             $overriding = $recommendedLevelId !== null && $recommendedLevelId !== $classGroup->level_id;
             if ($overriding && blank($overrideReason)) {
                 $this->reject('level_override_reason', 'Level kelas berbeda dari rekomendasi trial; alasan wajib diisi.');

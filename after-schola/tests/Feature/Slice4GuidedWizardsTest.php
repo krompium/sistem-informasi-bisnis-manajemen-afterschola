@@ -25,6 +25,7 @@ class Slice4GuidedWizardsTest extends TestCase
     {
         $branch = Branch::create(['name' => 'Cabang Bandung', 'code' => 'BDG', 'is_active' => true]);
         $program = $this->makeProgram(500000);
+        $program->update(['jenjang' => 'SMP']);
         $trainer = $this->makeUser('trainer');
         $slot = TrialSlot::create([
             'branch_id' => $branch->id,

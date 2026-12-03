@@ -14,7 +14,10 @@ use App\Models\User;
 use App\Models\WorkShift;
 use App\Support\AuditLogger;
 use App\Support\CodeGenerator;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\ValidationException;
 
 class HrEmployeeController extends Controller
 {
@@ -157,6 +160,7 @@ class HrEmployeeController extends Controller
             $data['employee_code'] = strtoupper(trim((string) $data['employee_code']));
         }
 
+        $wasOffboarded = in_array($employee->employment_status, ['resign', 'terminated'], true);
         $employee->update($data);
 
         // Automatic HR offboarding: resign/terminated revokes login access & Sanctum tokens immediately.
@@ -164,8 +168,29 @@ class HrEmployeeController extends Controller
             $employee->user->update(['is_active' => false]);
             $employee->user->tokens()->delete();
             AuditLogger::record($request, 'hr.offboarded', 'EmployeeProfile', $employee->id, "Offboarding otomatis {$employee->employee_code} (status: {$employee->employment_status}): akun login dinonaktifkan.", $employee->branch_id);
+        } elseif ($wasOffboarded && in_array($employee->employment_status, ['aktif', 'probation'], true) && $request->boolean('reactivate_user', true) && $employee->user && ! $employee->user->is_active) {
+            // F-04: Re-activate user login cleanly when HR reverses an offboarding status.
+            $employee->user->update(['is_active' => true]);
+            AuditLogger::record($request, 'hr.reactivated', 'EmployeeProfile', $employee->id, "Re-aktivasi akun login {$employee->employee_code} (status kembali: {$employee->employment_status}).", $employee->branch_id);
         }
 
         return new EmployeeProfileResource($employee->fresh()->load(self::DETAIL_WITH));
+    }
+
+    /** Resend password setup link to an active employee's linked user account (A-06). */
+    public function sendActivation(Request $request, EmployeeProfile $employee): JsonResponse
+    {
+        $this->authorize('update', $employee);
+        $user = $employee->user;
+        if (! $user || ! $user->is_active) {
+            throw ValidationException::withMessages(['employee' => ['Akun karyawan belum aktif. Aktifkan akun terlebih dahulu.']]);
+        }
+
+        Password::sendResetLink(['email' => $user->email]);
+        AuditLogger::record($request, 'hr.activation_resent', 'EmployeeProfile', $employee->id, "HR mengirim ulang tautan atur kata sandi ke {$user->email}", $employee->branch_id);
+
+        return response()->json([
+            'message' => "Tautan atur kata sandi telah dikirim ke {$user->email}.",
+        ]);
     }
 }

@@ -7,14 +7,18 @@ use App\Models\ProgressReport;
 use App\Support\QrCodeSvg;
 use Illuminate\Http\JsonResponse;
 
-/** Public QR certificate verification endpoint (exposes only non-PII academic credential details). */
+/**
+ * Public QR certificate verification endpoint.
+ * MF-50: If a previously published report is currently reopened (status != terkirim),
+ * clearly reports "under_revision" instead of claiming valid!
+ */
 class PublicCertificateController extends Controller
 {
     public function show(string $code): JsonResponse
     {
         $clean = strtoupper(trim($code));
 
-        $report = ProgressReport::where('status', 'terkirim')
+        $report = ProgressReport::whereNotNull('certificate_code')
             ->whereRaw('UPPER(certificate_code) = ?', [$clean])
             ->with([
                 'evaluation.enrollment.student:id,name',
@@ -26,13 +30,24 @@ class PublicCertificateController extends Controller
             ])
             ->firstOrFail();
 
+        if ($report->status !== 'terkirim') {
+            return response()->json([
+                'data' => [
+                    'valid' => false,
+                    'status' => 'under_revision',
+                    'certificate_code' => $report->certificate_code,
+                    'message' => 'Sertifikat ini sedang dalam pembaruan atau revisi oleh tim Akademik After Schola.',
+                ],
+            ]);
+        }
+
         $eval = $report->evaluation;
         $group = $eval->enrollment->classGroup;
         $criteria = $eval->criteria->map(fn ($c) => [
             'id' => $c->id,
-            'name' => $c->name,
+            'name' => $c->pivot?->criterion_name_snapshot ?: $c->name,
             'score' => $c->pivot?->score !== null ? (float) $c->pivot->score : null,
-            'max_score' => (float) $c->max_score,
+            'max_score' => (float) ($c->pivot?->max_score_snapshot ?: $c->max_score),
         ])->values();
 
         $sumScore = $criteria->sum(fn ($c) => (float) ($c['score'] ?? 0));
@@ -42,6 +57,7 @@ class PublicCertificateController extends Controller
         return response()->json([
             'data' => [
                 'valid' => true,
+                'status' => 'published',
                 'certificate_code' => $report->certificate_code,
                 'verify_url' => rtrim((string) config('app.frontend_url'), '/').'/verifikasi-sertifikat/'.$report->certificate_code,
                 'qr_data_uri' => QrCodeSvg::dataUri(rtrim((string) config('app.frontend_url'), '/').'/verifikasi-sertifikat/'.$report->certificate_code, 140),

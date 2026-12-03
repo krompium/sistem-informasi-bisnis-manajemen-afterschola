@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'google_id', 'avatar_url', 'phone', 'pdp_consented_at', 'password', 'is_active', 'branch_scope', 'subjects_taught', 'levels_taught', 'external_ref'])]
+#[Fillable(['name', 'email', 'google_id', 'avatar_url', 'phone', 'pdp_consented_at', 'password', 'has_password', 'is_active', 'branch_scope', 'subjects_taught', 'levels_taught', 'external_ref'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -34,10 +34,17 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'pdp_consented_at' => 'datetime',
             'password' => 'hashed',
+            'has_password' => 'boolean',
             'is_active' => 'boolean',
             'subjects_taught' => 'array',
             'levels_taught' => 'array',
         ];
+    }
+
+    /** Whether this user has explicitly configured a local login password. */
+    public function hasLocalPassword(): bool
+    {
+        return $this->has_password !== false;
     }
 
     /** New Google-registered parents must complete WhatsApp number and UU PDP consent before using the portal. */

@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Slot trial + peserta + status evaluasi (TRN-04). Eager load: branch, program.levels, leads.trialEvaluation.
+ * Trial slot + participants + evaluation status for Trainers (includes birth_date, education_level & origin_class — M-33).
  */
 class EvaluableSlotResource extends JsonResource
 {
@@ -24,6 +24,9 @@ class EvaluableSlotResource extends JsonResource
             'participants' => $this->leads->map(fn ($lead) => [
                 'lead_id' => $lead->id,
                 'name' => $lead->name,
+                'birth_date' => $lead->birth_date?->toDateString(),
+                'education_level' => $lead->education_level,
+                'origin_class' => $lead->origin_class,
                 'origin_school' => $lead->origin_school,
                 'evaluation_id' => $lead->trialEvaluation?->id,
                 'attendance' => $lead->trialEvaluation?->attendance,

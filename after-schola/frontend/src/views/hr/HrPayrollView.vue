@@ -17,6 +17,11 @@ const tab = ref('runs')
 const runs = ref([])
 const structures = ref([])
 const activeRun = ref(null)
+const missingBankItems = computed(() =>
+  (activeRun.value?.items || []).filter(
+    (i) => Number(i.net_salary || 0) > 0 && (!i.bank_name || !i.bank_account_number),
+  ),
+)
 const generating = ref(false)
 const savingStructId = ref(null)
 const adjustingId = ref(null)
@@ -138,6 +143,32 @@ async function saveStructure(row) {
   }
 }
 
+async function exportBankCsv(run) {
+  try {
+    const res = await api.get('/hr/payrolls/' + run.id + '/export/bank-csv', { responseType: 'blob' })
+    const missingCount = Number(res.headers?.['x-missing-bank-count'] || 0)
+    if (missingCount > 0) {
+      const ok = await confirmDialog(
+        'Ada ' + missingCount + ' karyawan pada periode ' + run.period_month + ' yang belum memiliki Nama Bank / No. Rekening lengkap. Tetap unduh file CSV Bank sekarang?',
+        { title: 'Rekening Bank Belum Lengkap', confirmText: 'Tetap Unduh CSV' },
+      )
+      if (!ok) {
+        toast.error('Silakan lengkapi rekening bank karyawan di Direktori Karyawan terlebih dahulu.')
+        return
+      }
+    }
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(res.data)
+    link.download = 'transfer-bank-' + run.period_month + '.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch (err) {
+    toast.error(apiErrorMessage(err, 'Gagal mengunduh CSV Transfer Bank.'))
+  }
+}
+
 async function downloadBlob(url, filename) {
   try {
     const res = await api.get(url, { responseType: 'blob' })
@@ -201,7 +232,7 @@ onMounted(load)
             <span :class="['rounded-full px-2.5 py-0.5 text-xs font-bold uppercase', STATUS_TONE[r.status] || 'bg-slate-200']">{{ r.status }}</span>
             <button type="button" class="min-h-[38px] rounded-lg border border-outline-variant px-3 text-xs font-bold text-primary hover:bg-surface-container" @click="openRun(r.id)">Detail</button>
             <button type="button" class="min-h-[38px] rounded-lg border border-outline-variant px-3 text-xs font-semibold hover:bg-surface-container" @click="downloadBlob('/hr/payrolls/' + r.id + '/export/excel', 'payroll-' + r.period_month + '.xlsx')">Excel</button>
-            <button type="button" class="min-h-[38px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100" @click="downloadBlob('/hr/payrolls/' + r.id + '/export/bank-csv', 'transfer-bank-' + r.period_month + '.csv')">CSV Bank</button>
+            <button type="button" class="min-h-[38px] rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100" @click="exportBankCsv(r)">CSV Bank</button>
           </div>
         </div>
       </section>
@@ -217,6 +248,14 @@ onMounted(load)
             <button v-if="activeRun.status === 'draft'" type="button" class="min-h-[40px] rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700" @click="finalizeRun(activeRun)">Finalisasi &amp; Terbitkan Slip</button>
             <button v-if="activeRun.status === 'finalized'" type="button" class="min-h-[40px] rounded-xl bg-primary-container px-4 text-xs font-bold text-on-primary" @click="markPaid(activeRun)">Tandai Sudah Dibayar</button>
           </div>
+        </div>
+
+        <div v-if="missingBankItems.length" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950" role="alert">
+          <div>
+            <b class="block">⚠️ {{ missingBankItems.length }} Karyawan Belum Memiliki Rekening Bank Lengkap (MF-58):</b>
+            <span>{{ missingBankItems.map((x) => x.employee_name).join(', ') }} — Lengkapi data Bank &amp; No. Rekening di Direktori Karyawan sebelum ekspor CSV Transfer Bank Massal.</span>
+          </div>
+          <RouterLink to="/hr/karyawan" class="rounded-lg bg-amber-400 px-3 py-1.5 font-extrabold text-[#0B2A5B] hover:bg-amber-300">Lengkapi Rekening →</RouterLink>
         </div>
 
         <div v-for="i in activeRun.items || []" :key="i.id" class="flex flex-col gap-2 rounded-xl bg-surface-container-low p-space-md">

@@ -11,6 +11,7 @@ use App\Models\ProgressNote;
 use App\Models\Student;
 use App\Models\StudentAttendance;
 use App\Models\StudentPortalToken;
+use App\Support\ParentNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -218,6 +219,7 @@ class StudentPortalController extends Controller
         }
 
         $existing = ModuleSubmission::where('learning_module_id', $module->id)->where('enrollment_id', $enrollment->id)->first();
+        $wasRevision = $existing?->status === 'needs_revision';
         $path = $existing?->attachment_path;
         if ($file = $request->file('attachment')) {
             $path = $file->storeAs('lms-submissions', Str::uuid().'.'.$file->extension(), 'public');
@@ -233,6 +235,25 @@ class StudentPortalController extends Controller
                 'status' => 'submitted',
             ]
         );
+
+        // MF-45: Notify assigned trainers when a student resubmits a needs_revision task directly from /siswa.
+        if ($wasRevision && $enrollment->classGroup) {
+            $notifier = app(ParentNotifier::class);
+            $trainers = $enrollment->classGroup->assignments()->with('trainer')->get()->pluck('trainer')->filter()->unique('id');
+            foreach ($trainers as $tr) {
+                try {
+                    $notifier->notify(
+                        $tr,
+                        'lms_resubmitted',
+                        'Revisi tugas LMS dikirim ulang',
+                        "{$student->name} telah mengirim ulang revisi tugas modul {$module->title} dari Portal Siswa.",
+                        ['submission_id' => $sub->id, 'module_id' => $module->id]
+                    );
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+        }
 
         return response()->json(['data' => ['id' => $sub->id, 'status' => $sub->status]], 201);
     }
